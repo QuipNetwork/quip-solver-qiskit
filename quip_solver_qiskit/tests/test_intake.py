@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from quip_solver_qiskit.intake import load
@@ -167,3 +169,57 @@ def test_too_many_classical_bits() -> None:
 def test_max_classical_bits_accepted() -> None:
     circuit = load(v3("qubit[1] q;\nbit[256] c;\nc[0] = measure q[0];\n"))
     assert circuit.num_clbits == 256
+
+
+@pytest.mark.parametrize("relative", [False, True], ids=["absolute", "relative"])
+def test_include_of_a_host_file_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, relative: bool) -> None:
+    secret = tmp_path / "secret.inc"
+    secret.write_text("HOSTSECRET42 leaked;\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    path = "secret.inc" if relative else str(secret)
+    err = refused(v2(f'include "{path}";\nqreg q[1];\ncreg c[1];\nmeasure q[0] -> c[0];\n'))
+    assert "HOSTSECRET42" not in err.message
+    assert "leaked" not in err.message
+
+
+def test_bare_bit_outside_a_register() -> None:
+    err = refused(v3("qubit[1] q;\nbit c;\nc = measure q[0];\n"))
+    assert "outside a register" in err.message
+
+
+def test_delay_inside_a_gate_definition() -> None:
+    err = refused(v3("gate g a { delay[100ns] a; }\nqubit[1] q;\nbit[1] c;\ng q[0];\nc[0] = measure q[0];\n"))
+    assert "delay" in err.message
+
+
+def test_custom_gate_definitions_are_walked_once_per_name() -> None:
+    # Each level calls the one below twice: 2^18 x gates if expanded.
+    body = "gate g0 a { x a; }\n"
+    body += "".join(f"gate g{i} a {{ g{i - 1} a; g{i - 1} a; }}\n" for i in range(1, 19))
+    circuit = load(v2(body + "qreg q[1];\ncreg c[1];\ng18 q[0];\nmeasure q[0] -> c[0];\n"))
+    assert circuit.num_qubits == 1
+
+
+@pytest.mark.parametrize("name", ["box", "delay", "for_loop"])
+def test_v2_gate_named_like_a_refused_op_loads(name: str) -> None:
+    circuit = load(v2(f"gate {name} a {{ x a; }}\nqreg q[1];\ncreg c[1];\n{name} q[0];\nmeasure q[0] -> c[0];\n"))
+    assert [i.operation.name for i in circuit.data] == [name, "measure"]
+
+
+@pytest.mark.parametrize(
+    ("body", "feature"),
+    [
+        (
+            "qubit[1] q;\nbit[2] c;\nc[0] = measure q[0];\nswitch (c) { case 0 { x q[0]; } default { z q[0]; } }\n",
+            "SwitchStatement",
+        ),
+        ("qubit[1] q;\nbit[1] c;\nduration d = 100ns;\nc[0] = measure q[0];\n", "duration"),
+        ("qubit[1] q;\nbit[1] c;\nstretch s;\nc[0] = measure q[0];\n", "stretch"),
+        ("defcal x $0 { }\nqubit[1] q;\nbit[1] c;\nc[0] = measure q[0];\n", "CalibrationDefinition"),
+        ("qubit[1] q;\nbit[1] c;\ncal { }\nc[0] = measure q[0];\n", "CalibrationStatement"),
+    ],
+    ids=["switch", "duration", "stretch", "defcal", "cal"],
+)
+def test_other_refused_features(body: str, feature: str) -> None:
+    err = refused(v3(body))
+    assert feature in err.message

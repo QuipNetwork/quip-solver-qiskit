@@ -59,6 +59,8 @@ class _Parser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="quip-solver-qiskit",
+        # Only the four exact mode flags; no prefix matching such as --sol.
+        allow_abbrev=False,
         description="Run one OpenQASM circuit on an IBM Quantum or fake backend and return counts.",
     )
     mode = parser.add_mutually_exclusive_group(required=True)
