@@ -6,9 +6,9 @@ import time
 from pathlib import Path
 
 import pytest
-from qiskit import QuantumCircuit
+from qiskit import QuantumCircuit, qasm2
 
-from quip_solver_qiskit.intake import RESERVED_REGISTER_NAMES, _walk, load
+from quip_solver_qiskit.intake import RESERVED_REGISTER_NAMES, _is_standard, _walk, load
 from quip_solver_qiskit.standard import (
     MAX_OPERATIONS,
     CircuitParams,
@@ -159,6 +159,9 @@ def test_no_measurement_v2() -> None:
 
 
 def test_measurement_only_inside_if_counts() -> None:
+    # The program loads, but the local simulator (Aer) fails on it: a measure
+    # only inside an if, with none before it. Whether to refuse it at intake
+    # is undecided; this test only pins that it counts as measuring.
     circuit = load(
         v2("qreg q[1];\ncreg c[1];\nx q[0];\nif (c == 0) measure q[0] -> c[0];\n")
     )
@@ -271,12 +274,33 @@ def test_delay_behind_a_name_collision(calls: str) -> None:
     assert "delay" in err.message
 
 
-def test_deep_gate_chain_does_not_raise_recursion_error() -> None:
-    # 2,400 levels, each calling the one below once.
-    try:
-        load(v2(nested_gates(2_400, calls=1)))
-    except SolveError as err:
-        assert err.code in {ErrorCode.UNSUPPORTED_PROGRAM, ErrorCode.TOO_LARGE}
+def test_deep_gate_chain_loads() -> None:
+    # 2,400 levels, each calling the one below once: 2,403 operations, under
+    # the cap. The walk keeps its own stack, so the depth does not matter.
+    circuit = load(v2(nested_gates(2_400, calls=1)))
+    assert [i.operation.name for i in circuit.data] == ["g2400", "measure"]
+
+
+def test_qasm2_dumps_export_loads() -> None:
+    qc = QuantumCircuit(3, 3)
+    qc.h(0)
+    qc.sx(1)
+    qc.swap(0, 1)
+    qc.cp(0.3, 0, 2)
+    qc.rzz(0.2, 1, 2)
+    qc.p(0.1, 0)
+    qc.measure(range(3), range(3))
+    circuit = load(params(Format.OPENQASM2, qasm2.dumps(qc)))
+    names = [i.operation.name for i in circuit.data]
+    assert names == ["h", "sx", "swap", "cp", "rzz", "p", "measure", "measure", "measure"]
+    # Each is a standard gate, so the walk counts it as one operation and
+    # does not open its definition.
+    assert all(_is_standard(i.operation) for i in circuit.data)
+    assert _walk(circuit)
+
+
+def test_qasm2_delay_is_still_refused() -> None:
+    refused(v2("qreg q[1];\ncreg c[1];\ndelay(100) q[0];\nmeasure q[0] -> c[0];\n"))
 
 
 @pytest.mark.parametrize("name", sorted(RESERVED_REGISTER_NAMES))

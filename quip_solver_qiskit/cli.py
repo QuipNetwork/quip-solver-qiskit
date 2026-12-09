@@ -111,10 +111,11 @@ def read_request(raw: bytes) -> CircuitParams:
 
 
 def run_solve() -> int:
-    from quip_solver_qiskit.solver import solve
-
     started = time.monotonic_ns()
+    # The import is inside the try, so a broken install is an error line too.
     try:
+        from quip_solver_qiskit.solver import solve
+
         params = read_request(sys.stdin.buffer.read())
         # Keep stdout for the one result line, whatever a library prints.
         with contextlib.redirect_stdout(sys.stderr):
@@ -131,11 +132,12 @@ def run_solve() -> int:
 
 
 def run_check() -> int:
-    from quip_solver_qiskit.providers import provider_for
-    from quip_solver_qiskit.solver import configured_backend
-
-    name = configured_backend(os.environ)
+    # The imports are inside the try, so a broken install is an error line too.
     try:
+        from quip_solver_qiskit.providers import provider_for
+        from quip_solver_qiskit.solver import configured_backend
+
+        name = configured_backend(os.environ)
         with contextlib.redirect_stdout(sys.stderr):
             provider_for(name, os.environ).backend(name)
     except SolveError as err:
