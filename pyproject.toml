@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quip-solver-qiskit"
+version = "0.0.1"
+description = "Qiskit circuit solver for quip.network: runs OpenQASM circuits on IBM Quantum and fake backends"
+readme = "README.md"
+# Floor set by quip_solver_core, which requires >=3.11.
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-or-later" }
+
+# Exact pins. qiskit-aer is needed at runtime: the fake-backend local mode of
+# qiskit-ibm-runtime refuses to run without it.
+dependencies = [
+    "qiskit==2.6.3",
+    "qiskit-ibm-runtime==0.52.1",
+    "qiskit-qasm3-import==0.6.0",
+    "qiskit-aer==0.18.4",
+    "quip-solver-core==0.0.17",
+    "fastapi==0.166.0",
+    "uvicorn==0.56.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest==9.2.0",
+    "httpx==0.29.0",
+    "ruff==0.17.6",
+    "pyright==1.1.414",
+]
+
+[project.scripts]
+quip-solver-qiskit = "quip_solver_qiskit.cli:main"
+quip-qiskit-service = "quip_solver_qiskit.service.app:main"
+
+[project.urls]
+Repository = "https://gitlab.com/quip.network/quip-solver-qiskit"
+
+[tool.setuptools.packages.find]
+include = ["quip_solver_qiskit*"]
+
+[tool.setuptools.package-data]
+"quip_solver_qiskit.tests" = ["fixtures/*.qasm"]
+
+# Pyright resolves imports from the project venv; without this it cannot see
+# qiskit or quip_solver_core and reports every import as missing.
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "basic"
