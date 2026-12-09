@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import dataclasses
+import pickle
 
 import pytest
 from quip_solver_core import session
@@ -164,10 +166,11 @@ def test_params_refuses_empty_program_by_size() -> None:
         "",
         "// a line comment\n",
         "/* a block\n   comment */",
+        "// c\r",
         "\n\n  \t\n",
         "// one\n\n/* two */\n  // three\n/**/",
     ],
-    ids=["bare", "line-comment", "block-comment", "blank-lines", "mixed"],
+    ids=["bare", "line-comment", "block-comment", "line-comment-cr", "blank-lines", "mixed"],
 )
 def test_header_format_reads_every_spelling(header: str, fmt: Format, lead: str) -> None:
     assert header_format(f"{lead}{header}\nqubit[1] q;\n") is fmt
@@ -183,6 +186,8 @@ def test_header_format_reads_every_spelling(header: str, fmt: Format, lead: str)
         "/* unterminated OPENQASM 3.0;",
         "// OPENQASM 3.0;",
         "openqasm 3.0;",
+        "\xa0OPENQASM 3.0;",
+        "\x1cOPENQASM 3.0;",
     ],
 )
 def test_header_format_refuses(program: str) -> None:
@@ -225,6 +230,10 @@ MALFORMED_RESULTS = {
     "backend-surrogate": result(backend="\ud800"),
     "count-over-4300-digits": result(counts={"00": 10**5000}),
     "backend-empty": result(backend=""),
+    "backend-65-bytes": result(backend="a" * 65),
+    "backend-not-string": result(backend=7),
+    "job-ref-not-string": result(job_ref=7),
+    "shots-too-many": result(shots=100_001, counts={"0": 100_001}),
 }
 
 
@@ -286,3 +295,18 @@ def test_solve_error_truncates_message() -> None:
     err = SolveError(ErrorCode.INTERNAL, "é" * MAX_MESSAGE_BYTES)
     assert len(err.message.encode("utf-8")) <= MAX_MESSAGE_BYTES
     assert err.message == "é" * (MAX_MESSAGE_BYTES // 2)
+
+
+@pytest.mark.parametrize("program", ["\xa0" + V3, "\x1c" + V3], ids=["nbsp", "x1c"])
+def test_params_refuses_non_ascii_leading_whitespace(program: str) -> None:
+    refused(ErrorCode.MALFORMED, CircuitParams.from_json, request(program=program))
+
+
+@pytest.mark.parametrize("clone", [lambda e: pickle.loads(pickle.dumps(e)), copy.copy], ids=["pickle", "copy"])
+def test_solve_error_pickles_and_copies(clone) -> None:
+    err = SolveError(ErrorCode.TOO_LARGE, "too many qubits")
+    again = clone(err)
+    assert type(again) is SolveError
+    assert again.code is ErrorCode.TOO_LARGE
+    assert again.message == "too many qubits"
+    assert again.exit_code == 65

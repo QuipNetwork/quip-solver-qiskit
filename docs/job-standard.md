@@ -23,7 +23,7 @@ The request is one JSON object.
 | `shots` | integer | yes | 1 to 100,000. |
 | `backend` | string or `null` | no | Absent or `null` means the solver's configured default. Otherwise 1 to 64 bytes matching `^[a-z][a-z0-9_]*$`, for example `fake_torino` or `ibm_torino`. |
 
-The program's first statement, after whitespace, `//` line comments and `/* */` block comments, is its header:
+The program's first statement, after spaces, tabs, carriage returns, line feeds, `//` line comments (ended by a carriage return or a line feed) and `/* */` block comments, is its header. Other Unicode whitespace before the header leaves the program without one:
 
 | Header | `format` |
 |---|---|
@@ -115,6 +115,8 @@ An error is one JSON object:
 | `provider_failed` | The provider accepted the job, and it then failed or was cancelled on the provider's side. | 70 |
 | `timeout` | The job ran past the service's time limit, and the service killed the solver. | none |
 | `internal` | Anything else, including a solver output that breaks a rule of section 4. | 70 |
+
+A service refuses a `malformed` request at submit; every other code arrives on a `failed` job.
 
 The exit codes are the solver contract's: 64 ConfigInvalid, 65 Capacity, 69 EnvIncompatible, 70 InternalFatal. `timeout` has no exit code because only a service raises it, never the solver.
 

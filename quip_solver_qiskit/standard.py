@@ -97,6 +97,10 @@ class SolveError(Exception):
         self.message = _truncate_utf8(_one_line(message), MAX_MESSAGE_BYTES)
         super().__init__(self.message)
 
+    def __reduce__(self):
+        # Rebuild from both arguments, so pickle and copy work.
+        return (type(self), (self.code, self.message))
+
     def to_json(self) -> dict:
         return {"code": self.code.value, "message": self.message}
 
@@ -107,8 +111,10 @@ class SolveError(Exception):
         return EXIT_CODES.get(self.code, EXIT_INTERNAL_FATAL)
 
 
-# Whitespace, `//` line comments and `/* */` block comments before the header.
-_LEADING = re.compile(r"(?:\s+|//[^\n]*(?:\n|$)|/\*.*?\*/)*", re.DOTALL)
+# ASCII space, tab, CR and LF, `//` line comments (ended by CR or LF) and
+# `/* */` block comments before the header. Not `\s`: the OpenQASM parsers
+# refuse other Unicode whitespace.
+_LEADING = re.compile(r"(?:[ \t\r\n]+|//[^\r\n]*|/\*.*?\*/)*", re.DOTALL)
 _HEADER = re.compile(r"OPENQASM[ \t]+(2|2\.0|3|3\.0)[ \t]*;")
 _HEADER_FORMATS = {
     "2": Format.OPENQASM2,
