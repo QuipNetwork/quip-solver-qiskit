@@ -59,9 +59,13 @@ A program is refused as `unsupported_program` when it:
 - uses `defcal` or `cal`;
 - defines a subroutine (`def`);
 - measures nothing;
+- has a classical bit outside a register (a bare `bit c;`);
+- names a classical register `keys`, `values`, `items`, `shape`, `ndim` or `size`, names Qiskit's result container reserves;
 - cannot be transpiled onto the backend.
 
-A program is refused as `too_large` when it has more qubits than the backend has, more than 16 qubits on a `fake_*` backend, or more than 256 classical bits.
+A program is refused as `too_large` when it has more qubits than the backend has, more than 16 qubits on a `fake_*` backend, more than 256 classical bits, or more than 10,000 operations.
+
+Operations are counted on the loaded circuit with every custom gate definition and control-flow block expanded. A gate of the standard library, a `measure`, a `reset` and a `barrier` each count as one. The count stops at the cap, and the check runs before transpiling.
 
 ## 4. The result: `CircuitResult`
 
@@ -108,8 +112,8 @@ An error is one JSON object:
 | Code | Meaning | `--solve` exit |
 |---|---|---|
 | `malformed` | The request breaks a rule of section 2. | 64 |
-| `unsupported_program` | The program does not parse, uses a refused feature, measures nothing, or cannot be transpiled for the backend (section 3). | 64 |
-| `too_large` | More qubits than the backend allows (16 on `fake_*`), or more than 256 classical bits. | 65 |
+| `unsupported_program` | The program does not parse, uses a refused feature, measures nothing, has a classical bit outside a register or a classical register with a reserved name, or cannot be transpiled for the backend (section 3). | 64 |
+| `too_large` | More qubits than the backend allows (16 on `fake_*`), more than 256 classical bits, or more than 10,000 operations (section 3). | 65 |
 | `backend_unknown` | The named backend does not exist for this provider or instance. | 64 |
 | `backend_unavailable` | A real backend is named but credentials are missing or rejected, or the provider is unreachable. | 69 |
 | `provider_failed` | The provider accepted the job, and it then failed or was cancelled on the provider's side. | 70 |
