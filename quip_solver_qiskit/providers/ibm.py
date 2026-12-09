@@ -58,7 +58,12 @@ class IbmProvider:
                 f"could not open the IBM Quantum account ({self._detail(exc)})",
             ) from None
         try:
-            return service.backend(name)
+            backend = service.backend(name)
+            # num_qubits reads the target, which fetches the backend's
+            # properties on first use: fetch them here, so a failure is
+            # backend_unavailable and later reads are cached.
+            backend.num_qubits  # noqa: B018
+            return backend
         except QiskitBackendNotFoundError:
             raise SolveError(ErrorCode.BACKEND_UNKNOWN, f"no backend named {name} on this IBM instance") from None
         except Exception as exc:  # noqa: BLE001
