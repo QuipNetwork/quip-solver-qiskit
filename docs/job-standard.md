@@ -65,7 +65,7 @@ A program is refused as `unsupported_program` when it:
 
 A program is refused as `too_large` when it has more qubits than the backend has, more than 16 qubits on a `fake_*` backend, more than 256 classical bits, or more than 10,000 operations.
 
-Operations are counted on the loaded circuit with every custom gate definition and control-flow block expanded. A gate of the standard library, a `measure`, a `reset` and a `barrier` each count as one. The count stops at the cap, and the check runs before transpiling.
+Operations are counted on the loaded circuit with every custom gate definition and control-flow block expanded. Every instruction counts as one: a gate of the standard library, a `measure`, a `reset`, a `barrier`, a call of a custom gate and a control-flow statement, plus everything inside the definition or block it opens. The count stops at the cap, and the check runs before transpiling.
 
 ## 4. The result: `CircuitResult`
 
