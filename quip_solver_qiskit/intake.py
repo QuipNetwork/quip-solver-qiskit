@@ -42,10 +42,19 @@ from quip_solver_qiskit.standard import (
     SolveError,
 )
 
+# The gates `qasm2.dumps` writes beyond the original `qelib1.inc` (sx, swap,
+# p, cp, rzz and the rest), so a Qiskit export loads. Without `delay`: the
+# profile refuses it, and a program may name its own gate `delay`.
+_QASM2_LEGACY_GATES = tuple(
+    instruction for instruction in qasm2.LEGACY_CUSTOM_INSTRUCTIONS if instruction.name != "delay"
+)
+
 _LOADERS: dict[Format, Callable[[str], QuantumCircuit]] = {
     # No include path: `qelib1.inc` is built in, and any other include must
     # not open a file on the solver's host.
-    Format.OPENQASM2: functools.partial(qasm2.loads, include_path=()),
+    Format.OPENQASM2: functools.partial(
+        qasm2.loads, include_path=(), custom_instructions=_QASM2_LEGACY_GATES
+    ),
     Format.OPENQASM3: qasm3.loads,
 }
 
@@ -123,6 +132,11 @@ def _walk(circuit: QuantumCircuit) -> bool:
     ``too_large``, so the walk stops after that many visits whatever the
     program. It keeps its own stack, so deep nesting cannot overflow
     Python's.
+
+    A gate built by an OpenQASM 3 modifier that Qiskit does not map to a
+    standard gate (``negctrl @ x``, ``pow(2) @ x``) counts as a custom gate
+    call plus its synthesized body; one that it maps (``ctrl @ x`` to ``cx``)
+    counts as one.
     """
     operations = 0
     measures = False
@@ -168,13 +182,7 @@ def load(params: CircuitParams) -> QuantumCircuit:
     if circuit.parameters:
         names = ", ".join(sorted(p.name for p in circuit.parameters))
         raise _refuse(f"unbound parameters are not accepted ({names})")
-    try:
-        measures = _walk(circuit)
-    except RecursionError:
-        # The walk keeps its own stack; this guards the definitions Qiskit
-        # builds on access.
-        raise _refuse("gate definitions are nested too deeply") from None
-    if not measures:
+    if not _walk(circuit):
         raise _refuse("the circuit measures nothing (no measure)")
     for bit in circuit.clbits:
         if not circuit.find_bit(bit).registers:
