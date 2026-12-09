@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -9,6 +10,7 @@ import sys
 
 import pytest
 
+from quip_solver_qiskit import cli
 from quip_solver_qiskit.standard import CircuitResult, Format
 from quip_solver_qiskit.tests.conftest import bell_program
 
@@ -124,3 +126,17 @@ def test_abbreviated_mode_exits_64() -> None:
     proc = run("--sol", stdin=json.dumps(bell_request()))
     assert proc.returncode == 64
     assert proc.stdout == ""
+
+
+@pytest.mark.parametrize(("mode", "code"), [("--solve", 70), ("--check", 69)])
+def test_solver_import_failure_is_an_error_line(
+    mode: str, code: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setitem(sys.modules, "quip_solver_qiskit.solver", None)
+    monkeypatch.setattr(sys, "stdin", io.TextIOWrapper(io.BytesIO(json.dumps(bell_request()).encode())))
+    assert cli.main([mode]) == code
+    out, err = capsys.readouterr()
+    assert out == ""
+    error = json.loads(err.strip().splitlines()[-1])
+    assert error["code"] == "internal"
+    assert "ModuleNotFoundError" in error["message"]
