@@ -48,7 +48,8 @@ def _solve(params: CircuitParams, env: Mapping[str, str]) -> CircuitResult:
     provider = provider_for(name, env)
     backend = provider.backend(name)
 
-    limit = MAX_FAKE_QUBITS if is_fake(name) else backend.num_qubits
+    # On a fake, the smaller of the noisy-simulation cap and the fake's own size.
+    limit = min(MAX_FAKE_QUBITS, backend.num_qubits) if is_fake(name) else backend.num_qubits
     if circuit.num_qubits > limit:
         raise SolveError(
             ErrorCode.TOO_LARGE,

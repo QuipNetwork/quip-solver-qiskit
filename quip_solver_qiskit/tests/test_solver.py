@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from qiskit.providers.exceptions import QiskitBackendNotFoundError
 
@@ -34,13 +36,22 @@ def refused(p: CircuitParams, env: dict[str, str], code: ErrorCode) -> SolveErro
 
 
 @pytest.fixture
-def no_network(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Fail the test if anything constructs a QiskitRuntimeService."""
+def no_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Fail the test if anything constructs a QiskitRuntimeService.
+
+    The provider turns any constructor exception into backend_unavailable,
+    so raising alone could pass unnoticed: record each construction and
+    assert none at teardown.
+    """
+    constructed: list[object] = []
 
     def forbidden(*args: object, **kwargs: object) -> None:
+        constructed.append(kwargs)
         raise AssertionError("QiskitRuntimeService was constructed")
 
     monkeypatch.setattr(ibm, "QiskitRuntimeService", forbidden)
+    yield
+    assert not constructed, "QiskitRuntimeService was constructed"
 
 
 @pytest.fixture
@@ -84,6 +95,13 @@ def test_seventeen_qubit_ghz_is_too_large(no_network: None, no_run: None) -> Non
     body += "c = measure q;\n"
     err = refused(v3(body), {}, ErrorCode.TOO_LARGE)
     assert "17" in err.message
+
+
+def test_wider_than_small_fake_is_too_large(no_network: None, no_run: None) -> None:
+    # fake_manila has 5 qubits, fewer than the 16 allowed on any fake.
+    body = "qubit[6] q;\nbit[6] c;\nh q[0];\nc = measure q;\n"
+    err = refused(v3(body, backend="fake_manila"), {}, ErrorCode.TOO_LARGE)
+    assert "at most 5" in err.message
 
 
 def test_unknown_fake_backend(no_network: None, no_run: None) -> None:

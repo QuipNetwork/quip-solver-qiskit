@@ -4,18 +4,32 @@
 circuit, the blocks of every control-flow op included, and refuses what the
 profile excludes: unbound parameters, loops, ``switch``, ``delay``, ``box``,
 nested control flow (which covers ``else if``), and a circuit that measures
-nothing. Features the importers refuse themselves (``def``, ``duration``,
+nothing, or a classical bit outside a register. Custom gate definitions are
+walked too, so a ``delay`` inside a ``gate`` body is refused. Features the
+importers refuse themselves (``def``, ``duration``,
 ``stretch``, ``defcal``, ``cal``) arrive as loader errors.
 """
 
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 from collections.abc import Callable
 
 from qiskit import qasm2, qasm3
-from qiskit.circuit import ControlFlowOp, QuantumCircuit
+from qiskit.circuit import (
+    BoxOp,
+    ControlFlowOp,
+    Delay,
+    ForLoopOp,
+    IfElseOp,
+    Instruction,
+    QuantumCircuit,
+    SwitchCaseOp,
+    WhileLoopOp,
+)
+from qiskit.circuit.library import get_standard_gate_name_mapping
 
 from quip_solver_qiskit.standard import (
     MAX_CLBITS,
@@ -26,18 +40,28 @@ from quip_solver_qiskit.standard import (
 )
 
 _LOADERS: dict[Format, Callable[[str], QuantumCircuit]] = {
-    Format.OPENQASM2: qasm2.loads,
+    # No include path: `qelib1.inc` is built in, and any other include must
+    # not open a file on the solver's host.
+    Format.OPENQASM2: functools.partial(qasm2.loads, include_path=()),
     Format.OPENQASM3: qasm3.loads,
 }
 
-# Op name to the feature named in the refusal.
-_REFUSED_OPS = {
-    "for_loop": "loops are not accepted",
-    "while_loop": "loops are not accepted",
-    "switch_case": "switch is not accepted",
-    "delay": "delay is not accepted",
-    "box": "box is not accepted",
-}
+# Op type to the feature named in the refusal. Matched by type, not name: an
+# OpenQASM 2 program may name its own gate `box` or `delay`.
+_REFUSED_OPS: tuple[tuple[type[Instruction], str], ...] = (
+    (ForLoopOp, "loops are not accepted"),
+    (WhileLoopOp, "loops are not accepted"),
+    (SwitchCaseOp, "switch is not accepted"),
+    (Delay, "delay is not accepted"),
+    (BoxOp, "box is not accepted"),
+)
+
+_STANDARD_GATES = get_standard_gate_name_mapping()
+
+
+def _is_standard(op: Instruction) -> bool:
+    standard = _STANDARD_GATES.get(op.name)
+    return standard is not None and type(op) is type(standard)
 
 
 def _first_line(text: str) -> str:
@@ -69,22 +93,33 @@ def _parse(params: CircuitParams) -> QuantumCircuit:
         raise _refuse(f"the program does not load ({detail})") from None
 
 
-def _walk(circuit: QuantumCircuit, inside_if: bool) -> bool:
-    """Refuse excluded ops in ``circuit``; return whether it measures anything."""
+def _walk(circuit: QuantumCircuit, inside_if: bool, seen_gates: set[str]) -> bool:
+    """Refuse excluded ops in ``circuit``; return whether it measures anything.
+
+    Descends into control-flow blocks and into the definition of each custom
+    gate, once per gate name (``seen_gates``), so nested definitions cost
+    one walk each.
+    """
     measures = False
     for instruction in circuit.data:
         op = instruction.operation
-        if op.name in _REFUSED_OPS:
-            raise _refuse(f"{_REFUSED_OPS[op.name]} ({op.name})")
+        for refused_type, feature in _REFUSED_OPS:
+            if isinstance(op, refused_type):
+                raise _refuse(f"{feature} ({op.name})")
         if op.name == "measure":
             measures = True
         if isinstance(op, ControlFlowOp):
-            is_if = op.name == "if_else"
+            is_if = isinstance(op, IfElseOp)
             if is_if and inside_if:
                 raise _refuse("nested control flow is not accepted (if_else inside if_else, including else if)")
             for block in op.blocks:
-                if _walk(block, inside_if or is_if):
+                if _walk(block, inside_if or is_if, seen_gates):
                     measures = True
+        elif not _is_standard(op) and op.name not in seen_gates:
+            seen_gates.add(op.name)
+            definition = op.definition
+            if definition is not None and _walk(definition, inside_if, seen_gates):
+                measures = True
     return measures
 
 
@@ -99,8 +134,11 @@ def load(params: CircuitParams) -> QuantumCircuit:
     if circuit.parameters:
         names = ", ".join(sorted(p.name for p in circuit.parameters))
         raise _refuse(f"unbound parameters are not accepted ({names})")
-    if not _walk(circuit, inside_if=False):
+    if not _walk(circuit, inside_if=False, seen_gates=set()):
         raise _refuse("the circuit measures nothing (no measure)")
+    for bit in circuit.clbits:
+        if not circuit.find_bit(bit).registers:
+            raise _refuse("classical bits outside a register are not accepted (declare bit[1] c)")
     if circuit.num_clbits > MAX_CLBITS:
         raise SolveError(
             ErrorCode.TOO_LARGE,

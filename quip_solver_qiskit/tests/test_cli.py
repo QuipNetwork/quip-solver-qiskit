@@ -95,7 +95,9 @@ def test_solve_real_backend_without_credentials() -> None:
     proc = run("--solve", stdin=json.dumps(bell_request(backend="ibm_torino")))
     assert proc.returncode == 69
     assert proc.stdout == ""
-    assert last_error(proc)["code"] == "backend_unavailable"
+    error = last_error(proc)
+    assert error["code"] == "backend_unavailable"
+    assert "IBM_QUANTUM_TOKEN" in error["message"]
 
 
 def test_check_default_backend() -> None:
@@ -116,3 +118,9 @@ def test_quip_coordinator_exits_64() -> None:
 
 def test_no_mode_exits_64() -> None:
     assert run().returncode == 64
+
+
+def test_abbreviated_mode_exits_64() -> None:
+    proc = run("--sol", stdin=json.dumps(bell_request()))
+    assert proc.returncode == 64
+    assert proc.stdout == ""
