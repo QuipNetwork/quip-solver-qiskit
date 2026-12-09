@@ -64,19 +64,26 @@ EXIT_CODES: dict[ErrorCode, int] = {
     ErrorCode.INTERNAL: EXIT_INTERNAL_FATAL,
 }
 
-_LINE_BREAK = re.compile(r"\s*[\r\n]+\s*")
 _BACKEND_NAME = re.compile(BACKEND_NAME_PATTERN)
 
 
 def _truncate_utf8(text: str, limit: int) -> str:
-    raw = text.encode("utf-8")
-    if len(raw) <= limit:
-        return text
+    # errors="replace": a lone surrogate (from a JSON "\ud800" escape)
+    # cannot be encoded and must not escape as UnicodeEncodeError.
+    raw = text.encode("utf-8", errors="replace")
     return raw[:limit].decode("utf-8", errors="ignore")
 
 
+def _utf8_size(value: str, code: ErrorCode, what: str) -> int:
+    try:
+        return len(value.encode("utf-8"))
+    except UnicodeEncodeError:
+        raise SolveError(code, f"{what} is not valid UTF-8") from None
+
+
 def _one_line(text: str) -> str:
-    return _LINE_BREAK.sub(" ", text.strip())
+    # str.split() breaks on every character str.splitlines() does.
+    return " ".join(text.split())
 
 
 class SolveError(Exception):
@@ -146,7 +153,7 @@ def _check_keys(obj: object, required: set[str], optional: set[str], code: Error
 def _check_backend_name(value: object, code: ErrorCode, what: str) -> str:
     if not isinstance(value, str):
         raise SolveError(code, f"{what} is not a string")
-    size = len(value.encode("utf-8"))
+    size = _utf8_size(value, code, what)
     if size < 1 or size > MAX_BACKEND_NAME_BYTES:
         raise SolveError(code, f"{what} must be 1 to {MAX_BACKEND_NAME_BYTES} bytes")
     if _BACKEND_NAME.fullmatch(value) is None:
@@ -176,15 +183,15 @@ class CircuitParams:
         program = data["program"]
         if not isinstance(program, str):
             raise SolveError(bad, "program is not a string")
-        size = len(program.encode("utf-8"))
+        size = _utf8_size(program, bad, "program")
         if size < 1 or size > MAX_PROGRAM_BYTES:
-            raise SolveError(bad, f"program must be 1 to {MAX_PROGRAM_BYTES} bytes, got {size}")
+            raise SolveError(bad, f"program must be 1 to {MAX_PROGRAM_BYTES} bytes")
 
         shots = data["shots"]
         if not _is_int(shots):
             raise SolveError(bad, "shots is not an integer")
         if shots < 1 or shots > MAX_SHOTS:
-            raise SolveError(bad, f"shots must be 1 to {MAX_SHOTS}, got {shots}")
+            raise SolveError(bad, f"shots must be 1 to {MAX_SHOTS}")
 
         backend = data.get("backend")
         if backend is not None:
@@ -241,19 +248,19 @@ class CircuitResult:
                 raise SolveError(bad, f"result count for {key!r} must be an integer of at least 1")
             total += value
         if total != shots:
-            raise SolveError(bad, f"result counts sum to {total}, not shots {shots}")
+            raise SolveError(bad, "result counts do not sum to shots")
 
         backend = data["backend"]
         if not isinstance(backend, str):
             raise SolveError(bad, "result backend is not a string")
-        size = len(backend.encode("utf-8"))
+        size = _utf8_size(backend, bad, "result backend")
         if size < 1 or size > MAX_BACKEND_NAME_BYTES:
             raise SolveError(bad, f"result backend must be 1 to {MAX_BACKEND_NAME_BYTES} bytes")
 
         job_ref = data["job_ref"]
         if not isinstance(job_ref, str):
             raise SolveError(bad, "result job_ref is not a string")
-        size = len(job_ref.encode("utf-8"))
+        size = _utf8_size(job_ref, bad, "result job_ref")
         if size < 1 or size > MAX_JOB_REF_BYTES:
             raise SolveError(bad, f"result job_ref must be 1 to {MAX_JOB_REF_BYTES} bytes")
 

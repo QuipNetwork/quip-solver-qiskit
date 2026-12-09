@@ -110,20 +110,23 @@ MALFORMED_REQUESTS = {
     "unknown-key": request(problem="circuit"),
     "format-not-in-enum": request(format="qasm3"),
     "format-not-string": request(format=3),
-    "program-empty": request(program=""),
     "program-too-large": request(program=padded_v3(MAX_PROGRAM_BYTES + 1)),
+    "program-too-many-bytes": request(program=V3 + "// " + "é" * 40_000),
+    "program-surrogate": request(program=V3 + "// \ud800"),
     "program-not-string": request(program=["OPENQASM 3.0;"]),
     "shots-zero": request(shots=0),
     "shots-too-many": request(shots=100_001),
     "shots-float": request(shots=100.0),
     "shots-true": request(shots=True),
     "shots-string": request(shots="100"),
+    "shots-over-4300-digits": request(shots=10**5000),
     "backend-65-bytes": request(backend="a" * 65),
     "backend-empty": request(backend=""),
     "backend-uppercase": request(backend="Fake_torino"),
     "backend-leading-digit": request(backend="1fake"),
     "backend-trailing-newline": request(backend="fake_torino\n"),
     "backend-not-string": request(backend=7),
+    "backend-surrogate": request(backend="\ud800"),
     "header-missing": request(program='include "stdgates.inc";\nqubit[1] q;\n'),
     "header-not-first": request(program='include "stdgates.inc";\nOPENQASM 3.0;\n'),
     "header-other-version": request(program=V3.replace("3.0", "3.1")),
@@ -135,6 +138,12 @@ MALFORMED_REQUESTS = {
 @pytest.mark.parametrize("obj", MALFORMED_REQUESTS.values(), ids=MALFORMED_REQUESTS.keys())
 def test_params_refuses_malformed(obj: object) -> None:
     refused(ErrorCode.MALFORMED, CircuitParams.from_json, obj)
+
+
+def test_params_refuses_empty_program_by_size() -> None:
+    # An empty program also has no header; the size rule must be the one that refuses it.
+    err = refused(ErrorCode.MALFORMED, CircuitParams.from_json, request(program=""))
+    assert "1 to 65536 bytes" in err.message
 
 
 # Headers.
@@ -211,6 +220,10 @@ MALFORMED_RESULTS = {
     "shots-true": result(shots=True, counts={"0": 1}),
     "job-ref-empty": result(job_ref=""),
     "job-ref-129-bytes": result(job_ref="j" * 129),
+    "job-ref-129-bytes-in-65-chars": result(job_ref="é" * 64 + "j"),
+    "job-ref-surrogate": result(job_ref="\ud800"),
+    "backend-surrogate": result(backend="\ud800"),
+    "count-over-4300-digits": result(counts={"00": 10**5000}),
     "backend-empty": result(backend=""),
 }
 
@@ -255,6 +268,18 @@ def test_solve_error_shape() -> None:
     assert err.to_json() == {"code": "too_large", "message": "too many qubits here"}
     assert err.exit_code == 65
     assert str(err) == err.message
+
+
+def test_solve_error_message_is_one_line() -> None:
+    err = SolveError(ErrorCode.INTERNAL, "a\vb\fc\x85d\u2028e\u2029f\r\ng")
+    assert err.message.splitlines() == [err.message]
+    assert err.message == "a b c d e f g"
+
+
+def test_solve_error_message_with_surrogate() -> None:
+    err = SolveError(ErrorCode.INTERNAL, "x\ud800y")
+    err.message.encode("utf-8")
+    assert err.message.startswith("x") and err.message.endswith("y")
 
 
 def test_solve_error_truncates_message() -> None:
