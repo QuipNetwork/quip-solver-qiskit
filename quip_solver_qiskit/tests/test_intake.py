@@ -1,0 +1,169 @@
+"""Intake: OpenQASM loading and the V0 payload profile. Nothing here runs a circuit."""
+
+from __future__ import annotations
+
+import pytest
+
+from quip_solver_qiskit.intake import load
+from quip_solver_qiskit.standard import CircuitParams, ErrorCode, Format, SolveError
+from quip_solver_qiskit.tests.conftest import bell_program
+
+H2 = 'OPENQASM 2.0;\ninclude "qelib1.inc";\n'
+H3 = 'OPENQASM 3.0;\ninclude "stdgates.inc";\n'
+
+
+def params(fmt: Format, program: str) -> CircuitParams:
+    return CircuitParams(format=fmt, program=program, shots=100)
+
+
+def v2(body: str) -> CircuitParams:
+    return params(Format.OPENQASM2, H2 + body)
+
+
+def v3(body: str) -> CircuitParams:
+    return params(Format.OPENQASM3, H3 + body)
+
+
+def refused(p: CircuitParams, code: ErrorCode = ErrorCode.UNSUPPORTED_PROGRAM) -> SolveError:
+    with pytest.raises(SolveError) as info:
+        load(p)
+    assert info.value.code == code
+    return info.value
+
+
+@pytest.mark.parametrize("fmt", list(Format), ids=[f.value for f in Format])
+def test_bell_fixtures_load(fmt: Format) -> None:
+    circuit = load(params(fmt, bell_program(fmt)))
+    assert circuit.num_qubits == 2
+    assert circuit.num_clbits == 2
+
+
+# Accepted features.
+
+
+@pytest.mark.parametrize(
+    "p",
+    [
+        v2("gate bell a, b { h a; cx a, b; }\nqreg q[2];\ncreg c[2];\nbell q[0], q[1];\nmeasure q -> c;\n"),
+        v3("gate bell a, b { h a; cx a, b; }\nqubit[2] q;\nbit[2] c;\nbell q[0], q[1];\nc = measure q;\n"),
+        v2("qreg q[1];\ncreg c[1];\nreset q[0];\nx q[0];\nmeasure q[0] -> c[0];\n"),
+        v3("qubit[1] q;\nbit[1] c;\nreset q[0];\nx q[0];\nc[0] = measure q[0];\n"),
+        v2("qreg q[2];\ncreg c[2];\nh q[0];\nbarrier q;\nmeasure q -> c;\n"),
+        v3("qubit[2] q;\nbit[2] c;\nh q[0];\nbarrier q;\nc = measure q;\n"),
+        v3("qubit[2] q;\nbit[2] c;\nh q[0];\nc[0] = measure q[0];\nh q[0];\ncx q[0], q[1];\nc = measure q;\n"),
+        v2("qreg q[2];\ncreg c[1];\ncreg d[1];\nh q[0];\nmeasure q[0] -> c[0];\nif (c == 1) x q[1];\nmeasure q[1] -> d[0];\n"),
+        v3("qubit[2] q;\nbit[2] c;\nh q[0];\nc[0] = measure q[0];\nif (c[0]) { x q[1]; } else { z q[1]; }\nc[1] = measure q[1];\n"),
+    ],
+    ids=[
+        "v2-gate-definition",
+        "v3-gate-definition",
+        "v2-reset",
+        "v3-reset",
+        "v2-barrier",
+        "v3-barrier",
+        "v3-mid-circuit-measurement",
+        "v2-if-creg-equals",
+        "v3-if-else",
+    ],
+)
+def test_accepted(p: CircuitParams) -> None:
+    circuit = load(p)
+    assert circuit.num_clbits >= 1
+
+
+def test_v2_if_loads_as_if_else() -> None:
+    circuit = load(v2("qreg q[1];\ncreg c[1];\nmeasure q[0] -> c[0];\nif (c == 1) x q[0];\nmeasure q[0] -> c[0];\n"))
+    assert [i.operation.name for i in circuit.data] == ["measure", "if_else", "measure"]
+
+
+# Refused features, one test each.
+
+
+def test_unparseable_v2() -> None:
+    err = refused(v2("this is not a program;\n"))
+    assert "does not load" in err.message
+
+
+def test_unparseable_v3() -> None:
+    err = refused(v3("qubit[2 q\n"))
+    assert "does not load" in err.message
+
+
+def test_unbound_parameter() -> None:
+    err = refused(v3("input float[64] theta;\nqubit[1] q;\nbit[1] c;\nrx(theta) q[0];\nc[0] = measure q[0];\n"))
+    assert "unbound parameters" in err.message
+    assert "theta" in err.message
+
+
+def test_for_loop() -> None:
+    err = refused(v3("qubit[1] q;\nbit[1] c;\nfor int i in [0:2] { x q[0]; }\nc[0] = measure q[0];\n"))
+    assert "for_loop" in err.message
+
+
+def test_while_loop() -> None:
+    err = refused(v3("qubit[1] q;\nbit[1] c;\nc[0] = measure q[0];\nwhile (c[0]) { x q[0]; c[0] = measure q[0]; }\n"))
+    assert "while_loop" in err.message
+
+
+def test_nested_if() -> None:
+    err = refused(
+        v3("qubit[2] q;\nbit[2] c;\nc[0] = measure q[0];\nif (c[0]) { if (c[0]) { x q[1]; } }\nc[1] = measure q[1];\n")
+    )
+    assert "nested control flow" in err.message
+
+
+def test_else_if() -> None:
+    err = refused(
+        v3(
+            "qubit[2] q;\nbit[2] c;\nc[0] = measure q[0];\n"
+            "if (c[0]) { x q[1]; } else if (c[1]) { z q[1]; }\nc[1] = measure q[1];\n"
+        )
+    )
+    assert "nested control flow" in err.message
+
+
+def test_delay() -> None:
+    err = refused(v3("qubit[1] q;\nbit[1] c;\ndelay[100ns] q[0];\nc[0] = measure q[0];\n"))
+    assert "delay" in err.message
+
+
+def test_box() -> None:
+    err = refused(v3("qubit[1] q;\nbit[1] c;\nbox { x q[0]; }\nc[0] = measure q[0];\n"))
+    assert "box" in err.message
+
+
+def test_loop_inside_if_is_refused() -> None:
+    err = refused(
+        v3("qubit[1] q;\nbit[1] c;\nc[0] = measure q[0];\nif (c[0]) { for int i in [0:2] { x q[0]; } }\n")
+    )
+    assert "for_loop" in err.message
+
+
+def test_no_measurement() -> None:
+    err = refused(v3("qubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\n"))
+    assert "measures nothing" in err.message
+
+
+def test_no_measurement_v2() -> None:
+    refused(v2("qreg q[1];\ncreg c[1];\nx q[0];\n"))
+
+
+def test_measurement_only_inside_if_counts() -> None:
+    circuit = load(
+        v2("qreg q[1];\ncreg c[1];\nx q[0];\nif (c == 0) measure q[0] -> c[0];\n")
+    )
+    assert circuit.num_clbits == 1
+
+
+def test_def_subroutine() -> None:
+    refused(v3("qubit[1] q;\nbit[1] c;\ndef f(qubit a) { x a; }\nf(q[0]);\nc[0] = measure q[0];\n"))
+
+
+def test_too_many_classical_bits() -> None:
+    err = refused(v3("qubit[1] q;\nbit[257] c;\nc[0] = measure q[0];\n"), ErrorCode.TOO_LARGE)
+    assert "257" in err.message
+
+
+def test_max_classical_bits_accepted() -> None:
+    circuit = load(v3("qubit[1] q;\nbit[256] c;\nc[0] = measure q[0];\n"))
+    assert circuit.num_clbits == 256
