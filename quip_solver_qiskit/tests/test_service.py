@@ -23,6 +23,7 @@ from quip_solver_qiskit.service.config import ServiceConfig, load_config
 from quip_solver_qiskit.service.store import STALE_MESSAGE, Store
 from quip_solver_qiskit.service.worker import (
     ENV_ALLOWLIST,
+    MAX_STDOUT_BYTES,
     REDACTED,
     Worker,
     _Output,
@@ -266,6 +267,9 @@ def test_unreadable_solver_output_is_internal(make_client: MakeClient, marker: s
     view = wait_settled(client, submit(client, job(marker)))
     assert view["state"] == "failed"
     assert view["error"]["code"] == "internal"
+    if marker == "flood":
+        # The cap, not the output's shape, fails the job.
+        assert str(MAX_STDOUT_BYTES) in view["error"]["message"]
 
 
 def test_timeout_kills_the_solver_process_group(make_client: MakeClient, tmp_path: Path) -> None:

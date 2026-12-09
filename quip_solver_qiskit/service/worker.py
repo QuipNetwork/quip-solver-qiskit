@@ -239,7 +239,10 @@ class Worker:
             with self._proc_lock:
                 self._proc = None
         # The solver is done; nothing in its group may outlive it or keep a
-        # pipe open, or a drain thread would block forever.
+        # pipe open, or a drain thread would block forever. The leader is
+        # already reaped, so its id could in principle be reused by a new
+        # group leader before this kill; V0 accepts that window (it needs the
+        # pid counter to wrap within microseconds). stop() has the same shape.
         try:
             os.killpg(proc.pid, signal.SIGKILL)
         except (ProcessLookupError, PermissionError):

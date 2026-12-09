@@ -38,7 +38,10 @@ def build(kind: str, qubits: int) -> QuantumCircuit:
 def call(method: str, url: str, key: str, body: dict | None = None) -> dict:
     data = json.dumps(body).encode("utf-8") if body is not None else None
     request = urllib.request.Request(url, data=data, method=method)
-    request.add_header("X-API-Key", key)
+    # The service compares the header's bytes with the key's UTF-8 bytes;
+    # http.client encodes header values as Latin-1, so hand it the UTF-8
+    # bytes spelled as Latin-1 characters.
+    request.add_header("X-API-Key", key.encode("utf-8").decode("latin-1"))
     if data is not None:
         request.add_header("Content-Type", "application/json")
     try:
