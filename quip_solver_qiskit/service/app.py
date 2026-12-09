@@ -36,7 +36,9 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 def _authorized(expected: str | None, given: str | None) -> bool:
     if expected is None or given is None:
         return False
-    return secrets.compare_digest(given.encode("utf-8", "surrogateescape"), expected.encode("utf-8", "surrogateescape"))
+    # Starlette decodes header bytes as Latin-1; encoding back recovers the
+    # bytes on the wire, so a UTF-8 key sent as UTF-8 matches.
+    return secrets.compare_digest(given.encode("latin-1"), expected.encode("utf-8", "surrogateescape"))
 
 
 async def _read_body(request: Request) -> bytes | None:
@@ -115,8 +117,9 @@ def create_app(config: ServiceConfig | None = None, solver_cmd: Sequence[str] | 
             return _error(400, ErrorCode.MALFORMED.value, f"request body exceeds {MAX_BODY_BYTES} bytes")
         try:
             obj = json.loads(body)
-        except ValueError:
-            # Also covers bad UTF-8 and integer literals too long to convert.
+        except (ValueError, RecursionError):
+            # Also covers bad UTF-8, integer literals too long to convert and
+            # nesting too deep to decode.
             return _error(400, ErrorCode.MALFORMED.value, "request body is not JSON")
         try:
             params = CircuitParams.from_json(obj)
