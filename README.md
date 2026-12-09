@@ -40,7 +40,7 @@ prints the solver's capabilities as one JSON object. `--check` exits 0 when the 
 `--solve` reads one request on stdin: the job's keys plus `"problem": "circuit"`. A Bell pair at 1,000 shots on the default backend:
 
 ```sh
-echo '{"problem":"circuit","format":"openqasm3","program":"OPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\nc = measure q;\n","shots":1000}' | quip-solver-qiskit --solve
+printf '%s\n' '{"problem":"circuit","format":"openqasm3","program":"OPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\nc = measure q;\n","shots":1000}' | quip-solver-qiskit --solve
 ```
 
 On success it prints one line and exits 0:
@@ -103,7 +103,7 @@ A name starting `fake_` runs locally through Qiskit Runtime's local testing mode
 2. Export them in the shell that will run the solver or service: `export IBM_QUANTUM_TOKEN=<api key>` and `export IBM_QUANTUM_INSTANCE=<crn>`.
 3. See which machines the instance can use: `python -c "from qiskit_ibm_runtime import QiskitRuntimeService as S; import os; print([b.name for b in S(channel='ibm_quantum_platform', token=os.environ['IBM_QUANTUM_TOKEN'], instance=os.environ['IBM_QUANTUM_INSTANCE']).backends()])"`.
 4. Check access without spending anything: `QUIP_QISKIT_BACKEND=<machine> quip-solver-qiskit --check; echo $?` prints 0.
-5. Run one small job straight through the solver: `echo '{"problem":"circuit","format":"openqasm3","program":"OPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\nc = measure q;\n","shots":100}' | QUIP_QISKIT_BACKEND=<machine> quip-solver-qiskit --solve`. It blocks until IBM's queue reaches it, then prints counts.
+5. Run one small job straight through the solver: `printf '%s\n' '{"problem":"circuit","format":"openqasm3","program":"OPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\nc = measure q;\n","shots":100}' | QUIP_QISKIT_BACKEND=<machine> quip-solver-qiskit --solve`. It blocks until IBM's queue reaches it, then prints counts.
 6. Or through the service: start it with `QUIP_QISKIT_BACKEND=<machine> QUIP_QISKIT_API_KEY=<any secret> quip-qiskit-service`, then `QUIP_QISKIT_API_KEY=<same> python scripts/demo.py --shots 100`. Raise `QUIP_QISKIT_JOB_TIMEOUT_S` (default 3,600) if IBM's queue is long.
 
 Keep live shots small: the plan bills QPU time.

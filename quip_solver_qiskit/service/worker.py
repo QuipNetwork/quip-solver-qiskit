@@ -238,10 +238,18 @@ class Worker:
         finally:
             with self._proc_lock:
                 self._proc = None
+        # The solver is done; nothing in its group may outlive it or keep a
+        # pipe open, or a drain thread would block forever.
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
         for thread in threads:
             thread.join(timeout=KILL_GRACE_S)
-        for stream in (proc.stdout, proc.stderr):
-            stream.close()
+        # Closing a stream a drain thread still reads would block on its lock.
+        for stream, drain in ((proc.stdout, threads[1]), (proc.stderr, threads[2])):
+            if not drain.is_alive():
+                stream.close()
         return _Output(
             stdout=b"".join(stdout),
             stdout_overflow=overflow[0],
@@ -254,10 +262,12 @@ class Worker:
     def _interpret(self, out: _Output) -> CircuitResult | SolveError:
         if out.timed_out:
             return self._error(ErrorCode.TIMEOUT, f"the job ran past {self._timeout_s:g} s and was killed")
-        if out.stopped:
-            return self._error(ErrorCode.INTERNAL, "service stopped while the job was running")
+        # A solver that exited 0 finished its job, even if the service is
+        # stopping: keep the result.
         if out.returncode == 0:
             return self._read_result(out)
+        if out.stopped:
+            return self._error(ErrorCode.INTERNAL, "service stopped while the job was running")
         return self._read_error(out)
 
     def _read_result(self, out: _Output) -> CircuitResult | SolveError:

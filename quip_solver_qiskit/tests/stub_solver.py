@@ -10,6 +10,8 @@ first ``// stub: <action> <args>`` line of its program:
 - ``flood``: write more than 4 MiB on stdout and exit 0
 - ``sleep <seconds> <pidfile>``: start a child in its own process group (the same one),
   write ``{"pgid", "child"}`` to pidfile, then sleep
+- ``orphan <pidfile>``: start a child that holds stdout and stderr open for
+  25 s, write ``{"pgid", "child"}`` to pidfile, then succeed and exit
 - ``env <path>``: write its environment's names to path as JSON, then succeed
 - ``leak``: refuse with a message holding ``IBM_QUANTUM_TOKEN``'s value
 """
@@ -76,6 +78,12 @@ def main() -> int:
         with open(args[1], "w", encoding="utf-8") as handle:
             json.dump({"pgid": os.getpgid(0), "child": child.pid}, handle)
         time.sleep(float(args[0]))
+        return succeed(request)
+    if action == "orphan":
+        # The child inherits stdout and stderr and outlives this process.
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(25)"])
+        with open(args[0], "w", encoding="utf-8") as handle:
+            json.dump({"pgid": os.getpgid(0), "child": child.pid}, handle)
         return succeed(request)
     if action == "env":
         with open(args[0], "w", encoding="utf-8") as handle:

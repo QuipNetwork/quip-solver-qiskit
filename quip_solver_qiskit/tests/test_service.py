@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -13,14 +14,27 @@ from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from quip_solver_qiskit.service.app import MAX_BODY_BYTES, create_app
 from quip_solver_qiskit.service.config import ServiceConfig, load_config
 from quip_solver_qiskit.service.store import STALE_MESSAGE, Store
-from quip_solver_qiskit.service.worker import ENV_ALLOWLIST, REDACTED, child_env
-from quip_solver_qiskit.standard import CircuitParams, Format
+from quip_solver_qiskit.service.worker import (
+    ENV_ALLOWLIST,
+    REDACTED,
+    Worker,
+    _Output,
+    child_env,
+)
+from quip_solver_qiskit.standard import (
+    CircuitParams,
+    CircuitResult,
+    ErrorCode,
+    Format,
+    SolveError,
+)
 
 STUB = [sys.executable, str(Path(__file__).with_name("stub_solver.py"))]
 KEY = "test-key"
@@ -114,6 +128,23 @@ def test_key_is_checked_before_the_body(make_client: MakeClient) -> None:
     assert response.status_code == 401
 
 
+def test_non_ascii_key_matches_its_utf8_bytes(make_client: MakeClient) -> None:
+    key = "clé-k"
+    client = make_client(api_key=key)
+
+    # TestClient re-encodes header values as UTF-8, so send raw bytes through
+    # httpx's ASGI transport to the same running app.
+    async def status(raw: bytes) -> int:
+        transport = httpx.ASGITransport(app=client.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as async_client:
+            response = await async_client.get("/jobs/abc", headers=[(b"X-API-Key", raw)])
+            return response.status_code
+
+    assert asyncio.run(status(key.encode("utf-8"))) == 404
+    for wrong in (key.encode("latin-1"), "clé-x".encode(), b"cle-k"):
+        assert asyncio.run(status(wrong)) == 401, wrong
+
+
 def test_load_config_treats_an_empty_key_as_unset() -> None:
     assert load_config({"QUIP_QISKIT_API_KEY": ""}).api_key is None
 
@@ -136,6 +167,7 @@ def test_load_config_treats_an_empty_key_as_unset() -> None:
         json.dumps(job(backend="Bad-Name")).encode(),
         json.dumps(job(program="x" * 70_000)).encode(),
         b" " * (MAX_BODY_BYTES + 1),
+        b"[" * 100_000 + b"]" * 100_000,
     ],
     ids=[
         "not-json",
@@ -150,6 +182,7 @@ def test_load_config_treats_an_empty_key_as_unset() -> None:
         "bad-backend",
         "program-too-long",
         "body-too-long",
+        "deep-nesting",
     ],
 )
 def test_bad_submission_is_malformed_and_creates_no_job(make_client: MakeClient, db_path: str, body: bytes) -> None:
@@ -254,6 +287,30 @@ def test_timeout_kills_the_solver_process_group(make_client: MakeClient, tmp_pat
         time.sleep(0.05)
 
 
+def wait_gone(pgid: int, timeout_s: float = 5.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while True:
+        try:
+            os.killpg(pgid, 0)
+        except ProcessLookupError:
+            return
+        assert time.monotonic() < deadline, f"process group {pgid} is still alive"
+        time.sleep(0.05)
+
+
+def test_a_child_left_holding_stdout_does_not_stall_the_queue(make_client: MakeClient, tmp_path: Path) -> None:
+    pidfile = tmp_path / "pids.json"
+    client = make_client()
+    orphaned = submit(client, job(f"orphan {pidfile}"))
+    following = submit(client, job())
+    # Well under the child's 25 s: the worker must not wait for it.
+    view = wait_settled(client, orphaned, timeout_s=10.0)
+    assert view["state"] == "done", view
+    assert view["result"]["counts"] == {"00": 50, "11": 50}
+    assert wait_settled(client, following, timeout_s=10.0)["state"] == "done"
+    wait_gone(json.loads(pidfile.read_text())["pgid"])
+
+
 def test_child_sees_only_the_allowlisted_environment(
     make_client: MakeClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -322,6 +379,35 @@ def test_next_queued_is_oldest_first(db_path: str) -> None:
     assert not store.mark_running(first)
     queued = store.next_queued()
     assert queued is not None and queued[0] == second
+
+
+def output(**overrides: object) -> _Output:
+    fields: dict = {
+        "stdout": json.dumps({"counts": {"00": 10}, "shots": 10, "backend": "fake_torino", "job_ref": "j"}).encode(),
+        "stdout_overflow": False,
+        "stderr_tail": b"",
+        "returncode": 0,
+        "timed_out": False,
+        "stopped": False,
+    }
+    fields.update(overrides)
+    return _Output(**fields)
+
+
+def test_interpretation_order(db_path: str) -> None:
+    worker = Worker(Store(db_path), STUB, {}, timeout_s=1.0)
+    # A solver that exited 0 as the service stopped keeps its result.
+    assert isinstance(worker._interpret(output(stopped=True)), CircuitResult)
+    # A solver killed by the stop is failed as stopped, not by its stderr.
+    stopped = worker._interpret(output(stopped=True, returncode=-15, stderr_tail=b"garbage\n"))
+    assert isinstance(stopped, SolveError)
+    assert (stopped.code, stopped.message) == (ErrorCode.INTERNAL, "service stopped while the job was running")
+    # A timeout wins over everything else.
+    timed_out = worker._interpret(output(timed_out=True, returncode=-15))
+    assert isinstance(timed_out, SolveError) and timed_out.code == ErrorCode.TIMEOUT
+    # Otherwise a non-zero exit reads the error.
+    refused = worker._interpret(output(returncode=65, stderr_tail=b"garbage\n"))
+    assert isinstance(refused, SolveError) and refused.code == ErrorCode.TOO_LARGE
 
 
 def test_shutdown_kills_a_running_job(db_path: str, tmp_path: Path) -> None:
