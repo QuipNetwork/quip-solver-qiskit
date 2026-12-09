@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+import importlib.util
+import io
+import json
 import time
+import urllib.request
 from collections.abc import Iterator
+from contextlib import nullcontext
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 from fastapi.testclient import TestClient
@@ -63,3 +69,30 @@ def test_for_loop_is_refused(client: TestClient) -> None:
     assert view["state"] == "failed"
     assert view["result"] is None
     assert view["error"]["code"] == "unsupported_program"
+
+
+def load_demo() -> ModuleType:
+    """scripts/demo.py, loaded by path: scripts/ is not a package."""
+    path = Path(__file__).resolve().parents[2] / "scripts" / "demo.py"
+    spec = importlib.util.spec_from_file_location("quip_demo", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.mark.parametrize("key", ["ascii-key", "clé-k", "k€y"])
+def test_demo_sends_the_key_as_utf8_bytes(monkeypatch: pytest.MonkeyPatch, key: str) -> None:
+    demo = load_demo()
+    sent: list[urllib.request.Request] = []
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> nullcontext[io.BytesIO]:
+        sent.append(request)
+        return nullcontext(io.BytesIO(json.dumps({"id": "x", "state": "queued"}).encode()))
+
+    monkeypatch.setattr(demo.urllib.request, "urlopen", urlopen)
+    demo.call("GET", "http://127.0.0.1:1/jobs/x", key)
+    value = sent[0].get_header("X-api-key")
+    assert value is not None
+    # http.client puts header values on the wire as Latin-1.
+    assert value.encode("latin-1") == key.encode("utf-8")
