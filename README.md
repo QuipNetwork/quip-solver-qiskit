@@ -27,7 +27,7 @@ Dependencies are pinned exactly in `pyproject.toml`, with `uv.lock` committed.
 make check    # ruff, pyright and pytest, all through .venv/bin/
 ```
 
-No test contacts IBM. Tests run on `fake_torino` and keep circuits small, because noisy simulation slows sharply with qubit count. The one live test, `quip_solver_qiskit/tests/test_live_ibm.py`, is skipped unless `QUIP_QISKIT_LIVE=1`, `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE` are all set.
+No test contacts IBM. Tests run on `fake_torino` and keep circuits small, because noisy simulation slows sharply with qubit count. The one live test, `quip_solver_qiskit/tests/test_live_ibm.py`, is skipped unless `QUIP_QISKIT_LIVE=1`, `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE` are all set and `QUIP_QISKIT_BACKEND` names a real machine, not a `fake_*` one.
 
 ## Running the solver alone
 

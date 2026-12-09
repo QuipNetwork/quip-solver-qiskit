@@ -172,6 +172,9 @@ class Worker:
                 self._wake.clear()
                 continue
             job_id, params = job
+            # A stop that lands now leaves the job queued for the next start.
+            if self._stop.is_set():
+                break
             try:
                 if not self._store.mark_running(job_id):
                     continue

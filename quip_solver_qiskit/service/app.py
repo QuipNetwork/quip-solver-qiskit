@@ -34,7 +34,8 @@ def _error(status: int, code: str, message: str) -> JSONResponse:
 
 
 def _authorized(expected: str | None, given: str | None) -> bool:
-    if expected is None or given is None:
+    # An empty key is no key: fail closed.
+    if not expected or given is None:
         return False
     # Starlette decodes header bytes as Latin-1; encoding back recovers the
     # bytes on the wire, so a UTF-8 key sent as UTF-8 matches.
