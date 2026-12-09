@@ -47,7 +47,7 @@ The request is malformed when any of these holds:
 
 ## 3. The payload profile
 
-Both versions accept the standard gate library of their include file (`qelib1.inc`, `stdgates.inc`), custom `gate` definitions, `measure`, `reset`, `barrier`, and measurement in the middle of a circuit. OpenQASM 2 also accepts `if (creg == n)`, and the gate names Qiskit's `qasm2.dumps` writes beyond the original `qelib1.inc` (`sx`, `swap`, `p`, `cp`, `rzz` and the rest of `qasm2.LEGACY_CUSTOM_INSTRUCTIONS`, without `delay`). A program's own `gate` that reuses one of those names is replaced by Qiskit's gate when its signature matches and fails to load when it does not. OpenQASM 3 also accepts one level of `if` / `else`.
+Both versions accept the standard gate library of their include file (`qelib1.inc`, `stdgates.inc`), custom `gate` definitions, `measure`, `reset`, `barrier`, and measurement in the middle of a circuit. OpenQASM 2 also accepts `if (creg == n)`, and the gate names Qiskit's `qasm2.dumps` writes beyond the original `qelib1.inc` (`sx`, `swap`, `p`, `cp`, `rzz` and the rest of `qasm2.LEGACY_CUSTOM_INSTRUCTIONS`, without `delay` and `u0`, which is a delay under another name). Each of those gates counts as one operation. A program's own `gate` that reuses one of those names is replaced by Qiskit's gate when its signature matches and fails to load when it does not. OpenQASM 3 also accepts one level of `if` / `else`.
 
 A program is refused as `unsupported_program` when it:
 
