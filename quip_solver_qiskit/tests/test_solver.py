@@ -156,6 +156,30 @@ def test_unknown_real_backend(monkeypatch: pytest.MonkeyPatch, no_run: None) -> 
     )
 
 
+def test_backend_properties_failure_is_unavailable(monkeypatch: pytest.MonkeyPatch, no_run: None) -> None:
+    class Backend:
+        name = "ibm_torino"
+
+        @property
+        def num_qubits(self) -> int:
+            raise ConnectionError(f"properties fetch dropped for {TOKEN}")
+
+    class Service:
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def backend(self, name: str) -> Backend:
+            return Backend()
+
+    monkeypatch.setattr(ibm, "QiskitRuntimeService", Service)
+    err = refused(
+        v3("qubit[1] q;\nbit[1] c;\nc[0] = measure q[0];\n", backend="ibm_torino"),
+        CREDS,
+        ErrorCode.BACKEND_UNAVAILABLE,
+    )
+    assert TOKEN not in err.message
+
+
 def test_failed_job_is_provider_failed(monkeypatch: pytest.MonkeyPatch, no_network: None) -> None:
     class Sampler:
         def __init__(self, **kwargs: object) -> None:

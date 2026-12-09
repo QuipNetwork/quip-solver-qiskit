@@ -2,12 +2,20 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
+from qiskit import QuantumCircuit
 
-from quip_solver_qiskit.intake import load
-from quip_solver_qiskit.standard import CircuitParams, ErrorCode, Format, SolveError
+from quip_solver_qiskit.intake import RESERVED_REGISTER_NAMES, _walk, load
+from quip_solver_qiskit.standard import (
+    MAX_OPERATIONS,
+    CircuitParams,
+    ErrorCode,
+    Format,
+    SolveError,
+)
 from quip_solver_qiskit.tests.conftest import bell_program
 
 H2 = 'OPENQASM 2.0;\ninclude "qelib1.inc";\n'
@@ -192,12 +200,107 @@ def test_delay_inside_a_gate_definition() -> None:
     assert "delay" in err.message
 
 
-def test_custom_gate_definitions_are_walked_once_per_name() -> None:
-    # Each level calls the one below twice: 2^18 x gates if expanded.
-    body = "gate g0 a { x a; }\n"
-    body += "".join(f"gate g{i} a {{ g{i - 1} a; g{i - 1} a; }}\n" for i in range(1, 19))
-    circuit = load(v2(body + "qreg q[1];\ncreg c[1];\ng18 q[0];\nmeasure q[0] -> c[0];\n"))
-    assert circuit.num_qubits == 1
+def nested_gates(depth: int, inner: str = "x a;", calls: int = 2) -> str:
+    """Gate g{depth} expands to calls**depth copies of g0's body."""
+    body = f"gate g0 a {{ {inner} }}\n"
+    for i in range(1, depth + 1):
+        body += f"gate g{i} a {{ " + f"g{i - 1} a; " * calls + "}\n"
+    return body + f"qreg q[1];\ncreg c[1];\ng{depth} q[0];\nmeasure q[0] -> c[0];\n"
+
+
+@pytest.mark.parametrize("inner", ["x a;", ""], ids=["x-body", "empty-body"])
+def test_nested_gate_expansion_is_too_large_quickly(inner: str) -> None:
+    # 2^18 = 262,144 expanded x gates, or as many calls of an empty body.
+    started = time.monotonic()
+    err = refused(v2(nested_gates(18, inner)), ErrorCode.TOO_LARGE)
+    assert time.monotonic() - started < 1.0
+    assert str(MAX_OPERATIONS) in err.message
+
+
+def operations_program(count: int) -> CircuitParams:
+    # count - 1 x gates and one measure, no custom gate or control flow.
+    return v2("qreg q[1];\ncreg c[1];\n" + "x q[0];\n" * (count - 1) + "measure q[0] -> c[0];\n")
+
+
+def test_operation_cap_accepts_exactly_the_cap() -> None:
+    circuit = load(operations_program(MAX_OPERATIONS))
+    assert len(circuit.data) == MAX_OPERATIONS
+
+
+def test_operation_cap_refuses_one_over() -> None:
+    err = refused(operations_program(MAX_OPERATIONS + 1), ErrorCode.TOO_LARGE)
+    assert str(MAX_OPERATIONS) in err.message
+
+
+def test_operations_inside_custom_gates_count_after_expansion() -> None:
+    # 101 calls of a 100-gate body: 101 calls plus 10,100 gates inside them.
+    gate = "gate h100 a { " + "x a; " * 100 + "}\n"
+    body = gate + "qubit[1] q;\nbit[1] c;\n" + "h100 q[0];\n" * 101 + "c[0] = measure q[0];\n"
+    refused(v3(body), ErrorCode.TOO_LARGE)
+
+
+def test_calls_and_control_flow_count_as_operations() -> None:
+    # 1,666 calls of a 5-gate body (1,666 + 8,330 = 9,996), one x, the
+    # measure, and an if_else holding one x (2): 10,000 instructions in all.
+    gate = "gate five a { x a; x a; x a; x a; x a; }\n"
+    body = gate + "qreg q[1];\ncreg c[1];\n" + "five q[0];\n" * 1_666
+    body += "x q[0];\nmeasure q[0] -> c[0];\nif (c == 1) x q[0];\n"
+    load(v2(body))
+    refused(v2(body + "x q[0];\n"), ErrorCode.TOO_LARGE)
+
+
+def test_refused_op_before_the_budget_runs_out_is_unsupported() -> None:
+    # A delay inside a custom gate, followed by 10,100 more operations.
+    body = "gate slow a { " + "x a; " * 10 + "delay[100ns] a; }\n"
+    body += "gate h100 a { " + "x a; " * 100 + "}\n"
+    body += "qubit[1] q;\nbit[1] c;\nslow q[0];\n" + "h100 q[0];\n" * 101 + "c[0] = measure q[0];\n"
+    err = refused(v3(body))
+    assert "delay" in err.message
+
+
+G_DG = "gate g_dg a { x a; }\ngate g a { delay[100ns] a; }\nqubit[1] q;\n"
+
+
+@pytest.mark.parametrize(
+    "calls",
+    ["g_dg q[0];\ninv @ g q[0];\n", "inv @ g q[0];\ng_dg q[0];\n"],
+    ids=["declared-first", "inverse-first"],
+)
+def test_delay_behind_a_name_collision(calls: str) -> None:
+    err = refused(v3(G_DG + calls + "bit[1] c;\nc[0] = measure q[0];\n"))
+    assert "delay" in err.message
+
+
+def test_deep_gate_chain_does_not_raise_recursion_error() -> None:
+    # 2,400 levels, each calling the one below once.
+    try:
+        load(v2(nested_gates(2_400, calls=1)))
+    except SolveError as err:
+        assert err.code in {ErrorCode.UNSUPPORTED_PROGRAM, ErrorCode.TOO_LARGE}
+
+
+@pytest.mark.parametrize("name", sorted(RESERVED_REGISTER_NAMES))
+@pytest.mark.parametrize("fmt", list(Format), ids=[f.value for f in Format])
+def test_reserved_register_name(fmt: Format, name: str) -> None:
+    if fmt is Format.OPENQASM2:
+        p = v2(f"qreg q[1];\ncreg {name}[1];\nmeasure q[0] -> {name}[0];\n")
+    else:
+        p = v3(f"qubit[1] q;\nbit[1] {name};\n{name}[0] = measure q[0];\n")
+    err = refused(p)
+    assert f"named {name}" in err.message
+
+
+def test_walk_refuses_a_switch_case_op() -> None:
+    # The pinned OpenQASM 3 importer never builds a SwitchCaseOp; the walk
+    # still refuses one should a later importer do so.
+    circuit = QuantumCircuit(1, 1)
+    circuit.measure(0, 0)
+    with circuit.switch(circuit.clbits[0]) as case, case(0):
+        circuit.x(0)
+    with pytest.raises(SolveError) as info:
+        _walk(circuit)
+    assert info.value.code == ErrorCode.UNSUPPORTED_PROGRAM
+    assert "switch_case" in info.value.message
 
 
 @pytest.mark.parametrize("name", ["box", "delay", "for_loop"])

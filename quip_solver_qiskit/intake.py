@@ -4,10 +4,12 @@
 circuit, the blocks of every control-flow op included, and refuses what the
 profile excludes: unbound parameters, loops, ``switch``, ``delay``, ``box``,
 nested control flow (which covers ``else if``), and a circuit that measures
-nothing, or a classical bit outside a register. Custom gate definitions are
-walked too, so a ``delay`` inside a ``gate`` body is refused. Features the
-importers refuse themselves (``def``, ``duration``,
-``stretch``, ``defcal``, ``cal``) arrive as loader errors.
+nothing, a classical bit outside a register, and a classical register with a
+name Qiskit's result container reserves. Custom gate definitions are expanded
+too, so a ``delay`` inside a ``gate`` body is refused, and more than
+``MAX_OPERATIONS`` operations after expansion is ``too_large``. Features the
+importers refuse themselves (``def``, ``duration``, ``stretch``, ``defcal``,
+``cal``) arrive as loader errors.
 """
 
 from __future__ import annotations
@@ -15,7 +17,7 @@ from __future__ import annotations
 import contextlib
 import functools
 import io
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 from qiskit import qasm2, qasm3
 from qiskit.circuit import (
@@ -33,6 +35,7 @@ from qiskit.circuit.library import get_standard_gate_name_mapping
 
 from quip_solver_qiskit.standard import (
     MAX_CLBITS,
+    MAX_OPERATIONS,
     CircuitParams,
     ErrorCode,
     Format,
@@ -57,6 +60,10 @@ _REFUSED_OPS: tuple[tuple[type[Instruction], str], ...] = (
 )
 
 _STANDARD_GATES = get_standard_gate_name_mapping()
+
+# Names Qiskit's result container (DataBin) reserves; a classical register so
+# named makes the Sampler fail before anything runs.
+RESERVED_REGISTER_NAMES = frozenset({"keys", "values", "items", "shape", "ndim", "size"})
 
 
 def _is_standard(op: Instruction) -> bool:
@@ -93,33 +100,60 @@ def _parse(params: CircuitParams) -> QuantumCircuit:
         raise _refuse(f"the program does not load ({detail})") from None
 
 
-def _walk(circuit: QuantumCircuit, inside_if: bool, seen_gates: set[str]) -> bool:
-    """Refuse excluded ops in ``circuit``; return whether it measures anything.
+def _ops(circuit: QuantumCircuit) -> Iterator[Instruction]:
+    return (instruction.operation for instruction in circuit.data)
 
-    Descends into control-flow blocks and into the definition of each custom
-    gate, once per gate name (``seen_gates``), so nested definitions cost
-    one walk each.
+
+def _too_many_operations() -> SolveError:
+    return SolveError(
+        ErrorCode.TOO_LARGE,
+        f"more than {MAX_OPERATIONS} operations once custom gates and control flow are expanded",
+    )
+
+
+def _walk(circuit: QuantumCircuit) -> bool:
+    """Refuse excluded ops and count operations; return whether it measures anything.
+
+    Expands every control-flow block and every custom gate definition, each
+    use on its own (a name is not an identity: ``inv @ g`` may share its name
+    with a declared gate). Every instruction visited counts as one operation:
+    a standard gate, a ``measure``, a ``reset``, a ``barrier``, a call of a
+    custom gate and a control-flow op, plus everything inside the
+    definitions and blocks it expands. More than ``MAX_OPERATIONS`` is
+    ``too_large``, so the walk stops after that many visits whatever the
+    program. It keeps its own stack, so deep nesting cannot overflow
+    Python's.
     """
+    operations = 0
     measures = False
-    for instruction in circuit.data:
-        op = instruction.operation
+    # Each frame: the instructions left in one circuit or block, and whether
+    # that block sits inside an if_else.
+    stack: list[tuple[Iterator[Instruction], bool]] = [(_ops(circuit), False)]
+    while stack:
+        ops, inside_if = stack[-1]
+        op = next(ops, None)
+        if op is None:
+            stack.pop()
+            continue
+        operations += 1
+        if operations > MAX_OPERATIONS:
+            raise _too_many_operations()
         for refused_type, feature in _REFUSED_OPS:
             if isinstance(op, refused_type):
                 raise _refuse(f"{feature} ({op.name})")
-        if op.name == "measure":
-            measures = True
         if isinstance(op, ControlFlowOp):
             is_if = isinstance(op, IfElseOp)
             if is_if and inside_if:
                 raise _refuse("nested control flow is not accepted (if_else inside if_else, including else if)")
-            for block in op.blocks:
-                if _walk(block, inside_if or is_if, seen_gates):
-                    measures = True
-        elif not _is_standard(op) and op.name not in seen_gates:
-            seen_gates.add(op.name)
-            definition = op.definition
-            if definition is not None and _walk(definition, inside_if, seen_gates):
-                measures = True
+            for block in reversed(op.blocks):
+                stack.append((_ops(block), inside_if or is_if))
+            continue
+        definition = None if _is_standard(op) else op.definition
+        if definition is not None:
+            stack.append((_ops(definition), inside_if))
+            continue
+        if op.name == "measure":
+            measures = True
     return measures
 
 
@@ -128,17 +162,29 @@ def load(params: CircuitParams) -> QuantumCircuit:
 
     Raises ``SolveError(UNSUPPORTED_PROGRAM)`` for a program that does not
     load or uses a refused feature, and ``SolveError(TOO_LARGE)`` for more
-    than ``MAX_CLBITS`` classical bits.
+    than ``MAX_OPERATIONS`` operations or ``MAX_CLBITS`` classical bits.
     """
     circuit = _parse(params)
     if circuit.parameters:
         names = ", ".join(sorted(p.name for p in circuit.parameters))
         raise _refuse(f"unbound parameters are not accepted ({names})")
-    if not _walk(circuit, inside_if=False, seen_gates=set()):
+    try:
+        measures = _walk(circuit)
+    except RecursionError:
+        # The walk keeps its own stack; this guards the definitions Qiskit
+        # builds on access.
+        raise _refuse("gate definitions are nested too deeply") from None
+    if not measures:
         raise _refuse("the circuit measures nothing (no measure)")
     for bit in circuit.clbits:
         if not circuit.find_bit(bit).registers:
             raise _refuse("classical bits outside a register are not accepted (declare bit[1] c)")
+    for register in circuit.cregs:
+        if register.name in RESERVED_REGISTER_NAMES:
+            raise _refuse(
+                f"a classical register named {register.name} is not accepted "
+                "(Qiskit's result container reserves the name)"
+            )
     if circuit.num_clbits > MAX_CLBITS:
         raise SolveError(
             ErrorCode.TOO_LARGE,
