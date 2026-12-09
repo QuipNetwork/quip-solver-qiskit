@@ -15,7 +15,7 @@ The service refuses every request but `GET /healthz` until `QUIP_QISKIT_API_KEY`
 
 ## Tests never contact IBM
 
-No test or check reaches IBM, and nothing in this repository sets `IBM_QUANTUM_TOKEN`. Tests run on `fake_torino` and keep circuits small, because noisy simulation slows sharply with qubit count. The one live test is skipped unless `QUIP_QISKIT_LIVE=1`, `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE` are all set, and `make check` never sets them.
+No test or check reaches IBM, and no test sets a real `IBM_QUANTUM_TOKEN`; two service tests set a placeholder for the stub solver. Tests run on `fake_torino` and keep circuits small, because noisy simulation slows sharply with qubit count. The one live test is skipped unless `QUIP_QISKIT_LIVE=1`, `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE` are all set, and `make check` never sets them.
 
 ## The backend switch
 
