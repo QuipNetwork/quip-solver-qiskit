@@ -12,6 +12,7 @@ from quip_solver_core import session
 from quip_solver_qiskit.standard import (
     EXIT_CODES,
     MAX_MESSAGE_BYTES,
+    MAX_OPERATIONS,
     MAX_PROGRAM_BYTES,
     CircuitParams,
     CircuitResult,
@@ -247,6 +248,10 @@ def test_result_accepts_128_byte_job_ref() -> None:
 
 
 # Errors and exit codes.
+
+
+def test_max_operations() -> None:
+    assert MAX_OPERATIONS == 10_000
 
 
 def test_exit_codes_match_table() -> None:
