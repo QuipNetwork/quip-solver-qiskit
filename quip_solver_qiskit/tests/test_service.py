@@ -114,9 +114,12 @@ def test_routes_refuse_a_missing_or_wrong_key(make_client: MakeClient, headers: 
         assert response.json()["error"]["code"] == "unauthorized"
 
 
+@pytest.mark.parametrize("api_key", [None, ""], ids=["none", "empty"])
 @pytest.mark.parametrize("key", [KEY, "", "anything"])
-def test_unset_key_refuses_everything_but_healthz(make_client: MakeClient, db_path: str, key: str) -> None:
-    client = make_client(api_key=None)
+def test_unset_key_refuses_everything_but_healthz(
+    make_client: MakeClient, db_path: str, key: str, api_key: str | None
+) -> None:
+    client = make_client(api_key=api_key)
     headers = {"X-API-Key": key}
     assert client.post("/jobs", json=job(), headers=headers).status_code == 401
     assert client.get("/jobs/abc", headers=headers).status_code == 401
