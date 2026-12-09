@@ -299,8 +299,43 @@ def test_qasm2_dumps_export_loads() -> None:
     assert _walk(circuit)
 
 
+def test_qasm2_c3x_and_c4x_count_as_one_operation_each() -> None:
+    # qasm2.dumps writes these as custom mcx gates, so a hand-written program
+    # pins them: c3x, c4x, 9,997 x gates and a measure are 10,000 operations.
+    head = "qreg q[5];\ncreg c[1];\nc3x q[0],q[1],q[2],q[3];\nc4x q[0],q[1],q[2],q[3],q[4];\n"
+    tail = "x q[0];\n" * (MAX_OPERATIONS - 3) + "measure q[0] -> c[0];\n"
+    circuit = load(v2(head + tail))
+    assert all(_is_standard(i.operation) for i in circuit.data[:2])
+    refused(v2(head + "x q[0];\n" + tail), ErrorCode.TOO_LARGE)
+
+
 def test_qasm2_delay_is_still_refused() -> None:
     refused(v2("qreg q[1];\ncreg c[1];\ndelay(100) q[0];\nmeasure q[0] -> c[0];\n"))
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "qreg q[1];\ncreg c[1];\nu0(3) q[0];\nmeasure q[0] -> c[0];\n",
+        "qreg q[1];\ncreg c[1];\nu0(1e300) q[0];\nmeasure q[0] -> c[0];\n",
+        "gate w(t) a { u0(t) a; }\nqreg q[1];\ncreg c[1];\nw(0.5) q[0];\nmeasure q[0] -> c[0];\n",
+    ],
+    ids=["u0", "u0-huge", "u0-in-gate"],
+)
+def test_qasm2_u0_is_refused(body: str) -> None:
+    refused(v2(body))
+
+
+def test_own_gate_with_a_legacy_name_and_signature_becomes_qiskits() -> None:
+    circuit = load(v2("gate sx a { x a; }\nqreg q[1];\ncreg c[1];\nsx q[0];\nmeasure q[0] -> c[0];\n"))
+    op = circuit.data[0].operation
+    assert op.name == "sx"
+    assert _is_standard(op)
+
+
+def test_own_gate_with_a_legacy_name_and_other_signature_is_refused() -> None:
+    err = refused(v2("gate sx a, b { cx a, b; }\nqreg q[2];\ncreg c[1];\nsx q[0], q[1];\nmeasure q[0] -> c[0];\n"))
+    assert "sx" in err.message
 
 
 @pytest.mark.parametrize("name", sorted(RESERVED_REGISTER_NAMES))

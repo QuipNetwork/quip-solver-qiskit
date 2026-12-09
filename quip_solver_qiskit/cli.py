@@ -111,11 +111,12 @@ def read_request(raw: bytes) -> CircuitParams:
 
 
 def run_solve() -> int:
-    started = time.monotonic_ns()
     # The import is inside the try, so a broken install is an error line too.
     try:
         from quip_solver_qiskit.solver import solve
 
+        # total_us counts from here: reading and solving, not the import.
+        started = time.monotonic_ns()
         params = read_request(sys.stdin.buffer.read())
         # Keep stdout for the one result line, whatever a library prints.
         with contextlib.redirect_stdout(sys.stderr):

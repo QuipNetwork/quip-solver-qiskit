@@ -43,10 +43,22 @@ from quip_solver_qiskit.standard import (
 )
 
 # The gates `qasm2.dumps` writes beyond the original `qelib1.inc` (sx, swap,
-# p, cp, rzz and the rest), so a Qiskit export loads. Without `delay`: the
-# profile refuses it, and a program may name its own gate `delay`.
+# p, cp, rzz and the rest), so a Qiskit export loads. Without `delay`, which
+# the profile refuses and a program may use as its own gate name, and without
+# `u0`, OpenQASM 2's delay, whose definition is n identity gates built before
+# the walk can count them (`qasm2.dumps` never writes it).
 _QASM2_LEGACY_GATES = tuple(
-    instruction for instruction in qasm2.LEGACY_CUSTOM_INSTRUCTIONS if instruction.name != "delay"
+    instruction
+    for instruction in qasm2.LEGACY_CUSTOM_INSTRUCTIONS
+    if instruction.name not in {"delay", "u0"}
+)
+
+# The gate classes the legacy set constructs. Two of them (`c3x`, `c4x`) load
+# as gates named `mcx`, which is not in the standard name table; each still
+# counts as one operation. Matched by class, so an `mcx` built another way
+# (an OpenQASM 3 `ctrl(3) @ x`) is not covered.
+_QASM2_LEGACY_CLASSES = tuple(
+    instruction.constructor for instruction in _QASM2_LEGACY_GATES if isinstance(instruction.constructor, type)
 )
 
 _LOADERS: dict[Format, Callable[[str], QuantumCircuit]] = {
@@ -76,8 +88,11 @@ RESERVED_REGISTER_NAMES = frozenset({"keys", "values", "items", "shape", "ndim",
 
 
 def _is_standard(op: Instruction) -> bool:
+    """A gate the walk counts as one operation without opening its definition."""
     standard = _STANDARD_GATES.get(op.name)
-    return standard is not None and type(op) is type(standard)
+    if standard is not None and type(op) is type(standard):
+        return True
+    return isinstance(op, _QASM2_LEGACY_CLASSES)
 
 
 def _first_line(text: str) -> str:
