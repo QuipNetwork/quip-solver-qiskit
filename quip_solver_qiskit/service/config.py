@@ -11,6 +11,84 @@ DEFAULT_PORT = 8000
 DEFAULT_DB = "quip-qiskit.db"
 DEFAULT_JOB_TIMEOUT_S = 3600.0
 
+# A copy of quip_solver_qiskit.solver's constants: importing the solver loads
+# Qiskit, which the service process never does. A test keeps them equal.
+BACKEND_VAR = "QUIP_QISKIT_BACKEND"
+DEFAULT_BACKEND = "fake_torino"
+
+# The fake backends FakeProviderForBackendV2 offers in the pinned
+# qiskit-ibm-runtime, copied for the same reason. A test keeps them equal.
+FAKE_BACKENDS: tuple[str, ...] = (
+    "fake_aachen",
+    "fake_algiers",
+    "fake_almaden",
+    "fake_armonk",
+    "fake_athens",
+    "fake_auckland",
+    "fake_belem",
+    "fake_berlin",
+    "fake_boeblingen",
+    "fake_bogota",
+    "fake_boston",
+    "fake_brisbane",
+    "fake_brooklyn",
+    "fake_brussels",
+    "fake_burlington",
+    "fake_cairo",
+    "fake_cambridge",
+    "fake_casablanca",
+    "fake_cusco",
+    "fake_essex",
+    "fake_fez",
+    "fake_fractional",
+    "fake_geneva",
+    "fake_guadalupe",
+    "fake_hanoi",
+    "fake_jakarta",
+    "fake_johannesburg",
+    "fake_kawasaki",
+    "fake_kingston",
+    "fake_kolkata",
+    "fake_kyiv",
+    "fake_kyoto",
+    "fake_lagos",
+    "fake_lima",
+    "fake_london",
+    "fake_manhattan",
+    "fake_manila",
+    "fake_marrakesh",
+    "fake_melbourne",
+    "fake_miami",
+    "fake_montreal",
+    "fake_mumbai",
+    "fake_nairobi",
+    "fake_nighthawk",
+    "fake_osaka",
+    "fake_oslo",
+    "fake_ourense",
+    "fake_paris",
+    "fake_peekskill",
+    "fake_perth",
+    "fake_pittsburgh",
+    "fake_poughkeepsie",
+    "fake_prague",
+    "fake_quebec",
+    "fake_quito",
+    "fake_rochester",
+    "fake_rome",
+    "fake_santiago",
+    "fake_sherbrooke",
+    "fake_singapore",
+    "fake_strasbourg",
+    "fake_sydney",
+    "fake_torino",
+    "fake_toronto",
+    "fake_valencia",
+    "fake_vigo",
+    "fake_washington",
+    "fake_yorktown",
+)
+
 
 @dataclass(frozen=True)
 class ServiceConfig:
@@ -66,3 +144,15 @@ def load_config(env: Mapping[str, str] = os.environ) -> ServiceConfig:
         db_path=db_path or DEFAULT_DB,
         job_timeout_s=_timeout(timeout) if timeout else DEFAULT_JOB_TIMEOUT_S,
     )
+
+
+def default_backend(solver_env: Mapping[str, str]) -> str:
+    """The backend a job with no ``backend`` runs on, given the environment
+    the worker hands the solver: the solver's own rule, read without Qiskit."""
+    return solver_env.get(BACKEND_VAR) or DEFAULT_BACKEND
+
+
+def backends(default: str) -> list[str]:
+    """The names a job's ``backend`` may take: every fake backend, plus the
+    default, which is the only real machine listed. Sorted."""
+    return sorted({*FAKE_BACKENDS, default})

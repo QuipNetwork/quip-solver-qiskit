@@ -1,4 +1,5 @@
-"""The HTTP job service: ``POST /jobs``, ``GET /jobs/{id}`` and ``GET /healthz``."""
+"""The HTTP job service: ``POST /jobs``, ``GET /jobs/{id}``, ``GET /info`` and
+``GET /healthz``."""
 
 from __future__ import annotations
 
@@ -12,10 +13,26 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from quip_solver_qiskit.service.config import ServiceConfig, load_config
+from quip_solver_qiskit.service.config import (
+    ServiceConfig,
+    backends,
+    default_backend,
+    load_config,
+)
 from quip_solver_qiskit.service.store import Store
-from quip_solver_qiskit.service.worker import Worker
-from quip_solver_qiskit.standard import CircuitParams, ErrorCode, JobState, SolveError
+from quip_solver_qiskit.service.worker import Worker, child_env
+from quip_solver_qiskit.standard import (
+    MAX_CLBITS,
+    MAX_FAKE_QUBITS,
+    MAX_OPERATIONS,
+    MAX_PROGRAM_BYTES,
+    MAX_SHOTS,
+    STANDARD_VERSION,
+    CircuitParams,
+    ErrorCode,
+    JobState,
+    SolveError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -74,6 +91,8 @@ def create_app(config: ServiceConfig | None = None, solver_cmd: Sequence[str] | 
     """The service app. The lifespan opens the store, fails jobs a previous
     run left ``running``, and starts and stops the worker."""
     cfg = config if config is not None else load_config()
+    # The service's environment; the worker hands the solver its allowlisted part.
+    env = os.environ
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -83,7 +102,7 @@ def create_app(config: ServiceConfig | None = None, solver_cmd: Sequence[str] | 
         stale = store.fail_stale()
         if stale:
             log.warning("failed %d job(s) left running by a previous run", stale)
-        worker = Worker(store, solver_cmd, os.environ, cfg.job_timeout_s)
+        worker = Worker(store, solver_cmd, env, cfg.job_timeout_s)
         app.state.store = store
         app.state.worker = worker
         worker.start()
@@ -110,6 +129,23 @@ def create_app(config: ServiceConfig | None = None, solver_cmd: Sequence[str] | 
     @app.get("/healthz")
     async def healthz() -> dict:
         return {"status": "ok"}
+
+    @app.get("/info")
+    def info() -> dict:
+        default = default_backend(child_env(env))
+        return {
+            "standard": STANDARD_VERSION,
+            "auth": "key",
+            "default_backend": default,
+            "backends": backends(default),
+            "limits": {
+                "max_program_bytes": MAX_PROGRAM_BYTES,
+                "max_shots": MAX_SHOTS,
+                "max_clbits": MAX_CLBITS,
+                "max_fake_qubits": MAX_FAKE_QUBITS,
+                "max_operations": MAX_OPERATIONS,
+            },
+        }
 
     @app.post("/jobs", status_code=202)
     async def submit(request: Request) -> JSONResponse:

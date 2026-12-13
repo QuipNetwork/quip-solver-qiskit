@@ -7,8 +7,10 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import time
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from datetime import datetime
@@ -18,6 +20,8 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from quip_solver_qiskit import solver
+from quip_solver_qiskit.service import config as service_config
 from quip_solver_qiskit.service.app import MAX_BODY_BYTES, create_app
 from quip_solver_qiskit.service.config import ServiceConfig, load_config
 from quip_solver_qiskit.service.store import STALE_MESSAGE, Store
@@ -123,6 +127,7 @@ def test_unset_key_refuses_everything_but_healthz(
     headers = {"X-API-Key": key}
     assert client.post("/jobs", json=job(), headers=headers).status_code == 401
     assert client.get("/jobs/abc", headers=headers).status_code == 401
+    assert client.get("/info", headers=headers).status_code == 401
     assert client.get("/healthz").status_code == 200
     assert job_count(db_path) == 0
 
@@ -151,6 +156,89 @@ def test_non_ascii_key_matches_its_utf8_bytes(make_client: MakeClient) -> None:
 
 def test_load_config_treats_an_empty_key_as_unset() -> None:
     assert load_config({"QUIP_QISKIT_API_KEY": ""}).api_key is None
+
+
+# --- /info --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong"}], ids=["none", "wrong"])
+def test_info_refuses_a_missing_or_wrong_key(make_client: MakeClient, headers: dict) -> None:
+    response = make_client().get("/info", headers=headers)
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+@pytest.mark.parametrize(
+    ("env_backend", "expected"),
+    [("ibm_torino", "ibm_torino"), ("", "fake_torino"), (None, "fake_torino")],
+    ids=["set", "empty", "unset"],
+)
+def test_info_reports_the_standard_the_default_backend_and_limits(
+    make_client: MakeClient, monkeypatch: pytest.MonkeyPatch, env_backend: str | None, expected: str
+) -> None:
+    if env_backend is None:
+        monkeypatch.delenv("QUIP_QISKIT_BACKEND", raising=False)
+    else:
+        monkeypatch.setenv("QUIP_QISKIT_BACKEND", env_backend)
+    response = make_client().get("/info", headers=AUTH)
+    assert response.status_code == 200
+    body = response.json()
+    backends = body.pop("backends")
+    assert backends == sorted(set(backends))
+    assert expected in backends
+    assert body == {
+        "standard": "circuit-v0",
+        "auth": "key",
+        "default_backend": expected,
+        "limits": {
+            "max_program_bytes": 65536,
+            "max_shots": 100000,
+            "max_clbits": 256,
+            "max_fake_qubits": 16,
+            "max_operations": 10000,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "env_backend", ["ibm_torino", "fake_kyiv", "fake_not_a_device", None], ids=["real", "fake", "unknown-fake", "unset"]
+)
+def test_info_backends_are_the_fakes_plus_the_default(
+    make_client: MakeClient, monkeypatch: pytest.MonkeyPatch, env_backend: str | None
+) -> None:
+    if env_backend is None:
+        monkeypatch.delenv("QUIP_QISKIT_BACKEND", raising=False)
+    else:
+        monkeypatch.setenv("QUIP_QISKIT_BACKEND", env_backend)
+    body = make_client().get("/info", headers=AUTH).json()
+    backends = body["backends"]
+    assert backends == sorted(backends)
+    assert body["default_backend"] in backends
+    assert set(backends) == {*service_config.FAKE_BACKENDS, body["default_backend"]}
+    real = [name for name in backends if not name.startswith("fake_")]
+    assert real == (["ibm_torino"] if env_backend == "ibm_torino" else [])
+
+
+def test_service_fake_backends_match_the_provider() -> None:
+    from qiskit_ibm_runtime.fake_provider import FakeProviderForBackendV2
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        offered = sorted(str(backend.name) for backend in FakeProviderForBackendV2().backends())
+    assert list(service_config.FAKE_BACKENDS) == offered
+
+
+def test_service_default_backend_matches_the_solver() -> None:
+    assert service_config.DEFAULT_BACKEND == solver.DEFAULT_BACKEND
+    assert service_config.BACKEND_VAR == solver.BACKEND_VAR
+    for env in ({}, {"QUIP_QISKIT_BACKEND": ""}, {"QUIP_QISKIT_BACKEND": "fake_kyiv"}):
+        assert service_config.default_backend(env) == solver.configured_backend(env)
+
+
+def test_service_app_does_not_import_qiskit() -> None:
+    code = "import sys, quip_solver_qiskit.service.app; print('qiskit' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "False"
 
 
 # --- submit -------------------------------------------------------------

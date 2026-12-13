@@ -64,6 +64,7 @@ It listens on `127.0.0.1:8000` and keeps jobs in `quip-qiskit.db` in the working
 | Route | Does |
 |---|---|
 | `GET /healthz` | `{"status": "ok"}`; needs no key. |
+| `GET /info` | The job standard's version, `auth` (`"key"`), the default backend, the backends a job may name (every `fake_*` one, plus the default when it is a real machine) and the limits a job must fit. |
 | `POST /jobs` | Submits a job (`format`, `program`, `shots`, optional `backend`). Answers 202 with `{"id", "state": "queued"}`, or 400 with a `malformed` error. |
 | `GET /jobs/{id}` | The job's `state` (`queued`, `running`, `done`, `failed`), its request fields, and its `result` or `error`. |
 
