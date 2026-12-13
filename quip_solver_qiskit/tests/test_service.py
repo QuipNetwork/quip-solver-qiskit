@@ -15,6 +15,7 @@ from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -41,6 +42,9 @@ from quip_solver_qiskit.standard import (
     SolveError,
 )
 
+# The stub page the tests serve: the service serves a page only when
+# QUIP_QISKIT_PAGE_DIR names its directory.
+PAGE = "<!doctype html>\n<title>stub page</title>\n<p>stub page body</p>\n"
 STUB = [sys.executable, str(Path(__file__).with_name("stub_solver.py"))]
 KEY = "test-key"
 AUTH = {"X-API-Key": KEY}
@@ -65,12 +69,20 @@ def db_path(tmp_path: Path) -> str:
 
 
 @pytest.fixture
-def make_client(db_path: str) -> Iterator[MakeClient]:
+def page_dir(tmp_path: Path) -> str:
+    directory = tmp_path / "page"
+    directory.mkdir()
+    (directory / "index.html").write_text(PAGE, encoding="utf-8")
+    return str(directory)
+
+
+@pytest.fixture
+def make_client(db_path: str, page_dir: str) -> Iterator[MakeClient]:
     """Start the app (lifespan and worker included) with the stub solver."""
     with ExitStack() as stack:
 
         def make(**overrides: object) -> TestClient:
-            settings: dict = {"api_key": KEY, "db_path": db_path, "job_timeout_s": 30.0}
+            settings: dict = {"api_key": KEY, "db_path": db_path, "job_timeout_s": 30.0, "page_dir": page_dir}
             settings.update(overrides)
             app = create_app(ServiceConfig(**settings), solver_cmd=STUB)
             return stack.enter_context(TestClient(app))
@@ -129,6 +141,7 @@ def test_unset_key_refuses_everything_but_healthz(
     assert client.get("/jobs/abc", headers=headers).status_code == 401
     assert client.get("/info", headers=headers).status_code == 401
     assert client.get("/healthz").status_code == 200
+    assert client.get("/").status_code == 200
     assert job_count(db_path) == 0
 
 
@@ -219,7 +232,96 @@ def test_load_config_treats_an_empty_key_as_unset() -> None:
     assert load_config({"QUIP_QISKIT_API_KEY": ""}).api_key is None
 
 
-# --- /info --------------------------------------------------------------
+# --- the page, its files and /info --------------------------------------
+
+
+@pytest.mark.parametrize("api_key", [KEY, None], ids=["key-set", "key-unset"])
+def test_page_needs_no_key(make_client: MakeClient, api_key: str | None) -> None:
+    response = make_client(api_key=api_key).get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "no-store"
+    assert response.text == PAGE
+
+
+@pytest.mark.parametrize("path", ["/", "/static/index.html", "/static/fonts/none.woff2"])
+def test_without_a_page_dir_there_is_no_page(make_client: MakeClient, path: str) -> None:
+    client = make_client(page_dir=None)
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=AUTH).status_code == 404
+
+
+def test_load_config_reads_the_page_dir() -> None:
+    assert load_config({}).page_dir is None
+    assert load_config({"QUIP_QISKIT_PAGE_DIR": ""}).page_dir is None
+    assert load_config({"QUIP_QISKIT_PAGE_DIR": "page"}).page_dir == "page"
+
+
+def test_missing_static_file_is_not_found_without_a_key(make_client: MakeClient) -> None:
+    response = make_client().get("/static/fonts/none.woff2")
+    assert response.status_code == 404
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_static_serves_files_under_its_directory(make_client: MakeClient) -> None:
+    response = make_client().get("/static/index.html")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "no-store"
+
+
+def raw_get(client: TestClient, raw_path: str, headers: dict) -> tuple[int, str]:
+    """GET ``raw_path`` exactly as written: HTTP clients drop ``..`` segments
+    before sending, so call the running app over ASGI instead."""
+    status: list[int] = []
+    body = bytearray()
+
+    async def receive() -> dict:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: dict) -> None:
+        if message["type"] == "http.response.start":
+            status.append(message["status"])
+        elif message["type"] == "http.response.body":
+            body.extend(message.get("body", b""))
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": unquote(raw_path),
+        "raw_path": raw_path.encode("ascii"),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+    }
+    asyncio.run(client.app(scope, receive, send))  # type: ignore[arg-type]
+    return status[0], body.decode("utf-8", "replace")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/static/../jobs/{id}",
+        "/static/%2e%2e/jobs/{id}",
+        "/static/%2E%2E/%2E%2E/quip_solver_qiskit/service/app.py",
+        "/static/..%2fapp.py",
+        "/static/%2fetc%2fpasswd",
+    ],
+)
+@pytest.mark.parametrize("headers", [{}, AUTH], ids=["no-key", "key"])
+def test_static_paths_never_escape_the_directory(make_client: MakeClient, path: str, headers: dict) -> None:
+    client = make_client()
+    job_id = submit(client, job())
+    status, text = raw_get(client, path.format(id=job_id), headers)
+    assert status != 200
+    assert job_id not in text
+    assert "import" not in text
+    assert "root:" not in text
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong"}], ids=["none", "wrong"])

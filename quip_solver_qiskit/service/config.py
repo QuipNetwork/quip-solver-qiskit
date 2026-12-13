@@ -96,7 +96,7 @@ class ServiceConfig:
     """Settings of the HTTP job service.
 
     ``api_key`` None means no key is configured: every route but
-    ``/healthz`` refuses.
+    ``/healthz`` and the page, when one is configured, refuses.
 
     ``require_key`` False (``QUIP_QISKIT_AUTH=off``) turns the key check off:
     every route answers without ``X-API-Key``, and a key sent anyway is
@@ -109,6 +109,9 @@ class ServiceConfig:
     port: int = DEFAULT_PORT
     db_path: str = DEFAULT_DB
     job_timeout_s: float = DEFAULT_JOB_TIMEOUT_S
+    # A directory whose index.html is served at / and its files under
+    # /static/, without a key. None: the service serves no page.
+    page_dir: str | None = None
     require_key: bool = True
 
     def __post_init__(self) -> None:
@@ -159,6 +162,7 @@ def load_config(env: Mapping[str, str] = os.environ) -> ServiceConfig:
     port = get("QUIP_QISKIT_PORT")
     db_path = get("QUIP_QISKIT_DB")
     timeout = get("QUIP_QISKIT_JOB_TIMEOUT_S")
+    page_dir = get("QUIP_QISKIT_PAGE_DIR")
     # Only the exact value "off" turns the key off; anything else keeps it.
     auth = get("QUIP_QISKIT_AUTH")
     return ServiceConfig(
@@ -168,6 +172,7 @@ def load_config(env: Mapping[str, str] = os.environ) -> ServiceConfig:
         port=_port(port) if port else DEFAULT_PORT,
         db_path=db_path or DEFAULT_DB,
         job_timeout_s=_timeout(timeout) if timeout else DEFAULT_JOB_TIMEOUT_S,
+        page_dir=page_dir,
         require_key=auth != "off",
     )
 

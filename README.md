@@ -53,7 +53,7 @@ On refusal it prints nothing on stdout, writes an error object such as `{"code":
 
 ## Running the service and the demo
 
-The service refuses every request but `GET /healthz` until `QUIP_QISKIT_API_KEY` is set; clients send the same value in the `X-API-Key` header. The one exception is `QUIP_QISKIT_AUTH=off`, for a local demo: every route then answers without a key (a key sent anyway is ignored), and the service refuses to start unless `QUIP_QISKIT_HOST` is a loopback address.
+The service refuses every request but `GET /healthz` (and the page, when `QUIP_QISKIT_PAGE_DIR` is set) until `QUIP_QISKIT_API_KEY` is set; clients send the same value in the `X-API-Key` header. The one exception is `QUIP_QISKIT_AUTH=off`, for a local demo: every route then answers without a key (a key sent anyway is ignored), and the service refuses to start unless `QUIP_QISKIT_HOST` is a loopback address.
 
 ```sh
 QUIP_QISKIT_API_KEY=<any secret> quip-qiskit-service
@@ -64,6 +64,7 @@ It listens on `127.0.0.1:8000` and keeps jobs in `quip-qiskit.db` in the working
 | Route | Does |
 |---|---|
 | `GET /healthz` | `{"status": "ok"}`; needs no key. |
+| `GET /` | Only with `QUIP_QISKIT_PAGE_DIR` set: that directory's `index.html`, with its files under `GET /static/`; needs no key. Unset, both are unknown paths behind the key. |
 | `GET /info` | The job standard's version, `auth` (`"key"`, or `"none"` with `QUIP_QISKIT_AUTH=off`), the default backend, the backends a job may name (every `fake_*` one, plus the default when it is a real machine) and the limits a job must fit. |
 | `POST /jobs` | Submits a job (`format`, `program`, `shots`, optional `backend`). Answers 202 with `{"id", "state": "queued"}`, or 400 with a `malformed` error. |
 | `GET /jobs/{id}` | The job's `state` (`queued`, `running`, `done`, `failed`), its request fields, and its `result` or `error`. |
@@ -87,6 +88,7 @@ Service settings, all optional except the key (unless `QUIP_QISKIT_AUTH=off`); `
 | `QUIP_QISKIT_PORT` | `8000` | Port. |
 | `QUIP_QISKIT_DB` | `quip-qiskit.db` | SQLite file. |
 | `QUIP_QISKIT_JOB_TIMEOUT_S` | `3600` | Wall-clock limit per job; a job past it fails with `timeout`. |
+| `QUIP_QISKIT_PAGE_DIR` | none | A directory to serve as a page: its `index.html` at `/` and its files under `/static/`, without a key. Unset, the service serves no page. |
 
 ## The backend switch
 
