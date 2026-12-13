@@ -19,7 +19,7 @@ cd quip-solver-qiskit
 make demo
 ```
 
-The first run creates `.venv` and installs the package, which takes a minute or two. Then `make demo` starts the job service on `http://127.0.0.1:8000/` and opens the demo page in your default browser. The page has three tabs: Submit, Documentation and Roadmap. On Submit the page starts empty: in the Circuit panel, choose a preset (a Bell pair, a GHZ state, Bernstein-Vazirani, a Grover search, or a for loop the service refuses) or a `.qasm` file, then press Submit; no API key is needed; jobs run on `fake_torino`, a local noisy simulation of an IBM device, with no IBM account. Ctrl-C in the terminal stops the service.
+The first run creates `.venv` and installs the package, which takes a minute or two. Then `make demo` starts the job service on `http://127.0.0.1:8000/` and opens the demo page in your default browser. The page has three tabs: Submit, Documentation and Roadmap. On Submit the page starts empty: in the Circuit panel, choose a preset (a Bell pair, a GHZ state, Bernstein-Vazirani, a Grover search, or a for loop the service refuses) or a `.qasm` file, then press Submit; no API key is needed; jobs run on `fake_torino`, a local noisy simulation of an IBM device, with no IBM account. The first run also fetches the page's brand fonts; without a network the page uses system fonts. Ctrl-C in the terminal stops the service.
 
 `make demo` turns the key off with `QUIP_QISKIT_AUTH=off`, which the service accepts only on a loopback address: it binds to 127.0.0.1, so only this machine can reach it, and it refuses to start if `QUIP_QISKIT_HOST` names any other address. To change the port or backend: `make demo QUIP_QISKIT_PORT=8001 QUIP_QISKIT_BACKEND=fake_kyiv`. If the port is already in use, `make demo` stops and says so; it never stops what holds the port.
 
@@ -117,6 +117,13 @@ It has three tabs. Submit runs jobs, as below; Docs says what the service accept
 The page starts with no program loaded: choose a preset or a `.qasm` file in the Circuit panel. Type the same key in the field beside Submit; Submit checks the key and then sends the job, and the page keeps the key in the tab's session storage only. When `GET /info` reports `"auth": "none"` (`QUIP_QISKIT_AUTH=off`), the page hides the key field and sends no key. The page then shows the job's states as it polls, then the counts as a chart and a table, with buttons to copy the job's JSON or download it as JSON or CSV. The page is one self-contained file, served at `/` with its fonts under `/static/` without a key; it uses only `GET /healthz`, `GET /info`, `POST /jobs` and `GET /jobs/{id}`.
 
 `demo/circuits/` holds each preset's program as a `.qasm` file, the same text as the preset, comments included, for the Circuit panel's file picker; a test keeps the two equal.
+
+The page uses the Quip Network brand fonts from `demo/fonts/`, which is not committed. `make demo` fetches any missing font files from https://developers.quip.network/fonts/ (override with `QUIP_QISKIT_FONTS_URL`) before it starts the service; if that fails, it says so in one line and the page falls back to system fonts. `make fonts` does the same fetch on its own, and offline it copies the four files from a folder instead:
+
+```sh
+make fonts                                                  # fetch any missing font files
+make fonts FONTS_SRC=/path/to/folder/with/the/woff2/files   # or copy them in
+```
 
 ## The backend switch
 

@@ -1,4 +1,4 @@
-.PHONY: check lint types test demo
+.PHONY: check lint types test fonts demo
 
 VENV := .venv/bin
 
@@ -21,3 +21,18 @@ test:
 # environment. Ctrl-C stops it.
 demo:
 	@sh scripts/demo-service.sh
+
+# The page's brand fonts are not committed. `make fonts` fetches any missing
+# ones from QUIP_QISKIT_FONTS_URL (default https://developers.quip.network/fonts/),
+# best effort; `make demo` does the same. Offline, copy them in from a folder
+# that holds them: make fonts FONTS_SRC=/path/to/fonts
+FONTS := ABCGaisyrVariable.woff2 ABCGaisyrVariableItalic.woff2 ABCFavoritVariable.woff2 ABCFavoritMonoVariable.woff2
+FONTS_DIR := demo/fonts
+
+fonts:
+	@if [ -z "$(FONTS_SRC)" ]; then \
+		py=$(VENV)/python; [ -x "$$py" ] || py=python3; \
+		"$$py" scripts/fetch-fonts.py $(FONTS_DIR); \
+	else \
+		mkdir -p $(FONTS_DIR) && cp $(addprefix $(FONTS_SRC)/,$(FONTS)) $(FONTS_DIR)/; \
+	fi

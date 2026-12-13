@@ -7,3 +7,5 @@ __pycache__/
 !.env.example
 CLAUDE.md
 *.local.md
+# Brand fonts, fetched by `make demo` or `make fonts`; never committed.
+demo/fonts/

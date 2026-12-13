@@ -6,6 +6,7 @@
 #   QUIP_QISKIT_HOST     default 127.0.0.1 (must stay a loopback address)
 #   QUIP_QISKIT_PORT     default 8000
 #   QUIP_QISKIT_BACKEND  default fake_torino
+#   QUIP_QISKIT_FONTS_URL  where missing brand fonts are fetched from
 # Ctrl-C stops the service and leaves nothing running.
 
 set -eu
@@ -35,6 +36,10 @@ if [ ! -x "$SERVICE" ]; then
     fi
     uv pip install --python "$PYTHON" -e .
 fi
+
+# The brand fonts are not committed: fetch any that are missing, best
+# effort; without them the page uses system fonts.
+"$PYTHON" scripts/fetch-fonts.py demo/fonts || true
 
 # 2. Refuse a port something else holds; never stop it.
 if ! "$PYTHON" -c '
