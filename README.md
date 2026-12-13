@@ -9,6 +9,20 @@ It ships two entry points:
 
 The job format, its bounds and its error codes are in [docs/job-standard.md](docs/job-standard.md). The circuit form of `--solve` is a proposal for quip-solver-core, which has no circuit kind yet.
 
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/); everything else is set up for you.
+
+```sh
+git clone https://gitlab.com/quip.network/quip-solver-qiskit.git
+cd quip-solver-qiskit
+make demo
+```
+
+The first run creates `.venv` and installs the package, which takes a minute or two. Then `make demo` starts the job service on `http://127.0.0.1:8000/` and opens the demo page in your default browser. The page has three tabs: Submit, Documentation and Roadmap. On Submit the page starts empty: in the Circuit panel, choose a preset (a Bell pair, a GHZ state, Bernstein-Vazirani, a Grover search, or a for loop the service refuses) or a `.qasm` file, then press Submit; no API key is needed; jobs run on `fake_torino`, a local noisy simulation of an IBM device, with no IBM account. Ctrl-C in the terminal stops the service.
+
+`make demo` turns the key off with `QUIP_QISKIT_AUTH=off`, which the service accepts only on a loopback address: it binds to 127.0.0.1, so only this machine can reach it, and it refuses to start if `QUIP_QISKIT_HOST` names any other address. To change the port or backend: `make demo QUIP_QISKIT_PORT=8001 QUIP_QISKIT_BACKEND=fake_kyiv`. If the port is already in use, `make demo` stops and says so; it never stops what holds the port.
+
 ## Install
 
 Python 3.11 or later; the pins are tested on 3.12.
@@ -83,12 +97,26 @@ Service settings, all optional except the key (unless `QUIP_QISKIT_AUTH=off`); `
 | Variable | Default | Meaning |
 |---|---|---|
 | `QUIP_QISKIT_API_KEY` | none | Shared key for `X-API-Key`. |
-| `QUIP_QISKIT_AUTH` | key required | `off` drops the key on every route; refused unless `QUIP_QISKIT_HOST` is a loopback address. Any other value keeps the key. |
+| `QUIP_QISKIT_AUTH` | key required | `off` drops the key on every route; refused unless `QUIP_QISKIT_HOST` is a loopback address. Any other value keeps the key. `make demo` sets it. |
 | `QUIP_QISKIT_HOST` | `127.0.0.1` | Bind address. |
 | `QUIP_QISKIT_PORT` | `8000` | Port. |
 | `QUIP_QISKIT_DB` | `quip-qiskit.db` | SQLite file. |
 | `QUIP_QISKIT_JOB_TIMEOUT_S` | `3600` | Wall-clock limit per job; a job past it fails with `timeout`. |
-| `QUIP_QISKIT_PAGE_DIR` | none | A directory to serve as a page: its `index.html` at `/` and its files under `/static/`, without a key. Unset, the service serves no page. |
+| `QUIP_QISKIT_PAGE_DIR` | none | A directory to serve as a page: its `index.html` at `/` and its files under `/static/`, without a key. Unset, the service serves no page. `make demo` sets it to `demo/`. |
+
+## The demo page
+
+`demo/index.html` is a demo front end: an in-progress page for showing the service, kept outside the Python package, which knows nothing about it. `make demo` serves it; to serve it by hand, point `QUIP_QISKIT_PAGE_DIR` at the directory, then open `http://127.0.0.1:8000/` in a browser:
+
+```sh
+QUIP_QISKIT_API_KEY=<any secret> QUIP_QISKIT_PAGE_DIR=demo quip-qiskit-service
+```
+
+It has three tabs. Submit runs jobs, as below; Docs says what the service accepts, its limits and its error codes; Roadmap shows the stages planned after this one.
+
+The page starts with no program loaded: choose a preset or a `.qasm` file in the Circuit panel. Type the same key in the field beside Submit; Submit checks the key and then sends the job, and the page keeps the key in the tab's session storage only. When `GET /info` reports `"auth": "none"` (`QUIP_QISKIT_AUTH=off`), the page hides the key field and sends no key. The page then shows the job's states as it polls, then the counts as a chart and a table, with buttons to copy the job's JSON or download it as JSON or CSV. The page is one self-contained file, served at `/` with its fonts under `/static/` without a key; it uses only `GET /healthz`, `GET /info`, `POST /jobs` and `GET /jobs/{id}`.
+
+`demo/circuits/` holds each preset's program as a `.qasm` file, the same text as the preset, comments included, for the Circuit panel's file picker; a test keeps the two equal.
 
 ## The backend switch
 

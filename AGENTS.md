@@ -7,11 +7,12 @@ A Qiskit circuit solver for quip.network. It takes one fully bound circuit as Op
 ```sh
 uv venv -p 3.12 && uv pip install -e ".[dev]"   # set up .venv
 make check                                       # ruff, pyright, pytest, all through .venv/bin/
+make demo                                        # set up .venv if needed, start the service keyless (QUIP_QISKIT_AUTH=off) serving demo/, open the page
 quip-solver-qiskit --capabilities                # the solver's capabilities as JSON
 quip-qiskit-service                              # the HTTP service on 127.0.0.1:8000
 ```
 
-The service answers `GET /healthz` without a key, and, only when `QUIP_QISKIT_PAGE_DIR` names a directory, the page at `GET /` and its files under `GET /static/`; every other request needs `QUIP_QISKIT_API_KEY` set, and clients send the same value in `X-API-Key`. `QUIP_QISKIT_AUTH=off` drops the key on every route, and the service refuses to start with it unless it binds a loopback address. `.env.example` lists every variable and its default.
+The service answers `GET /healthz` without a key, and, only when `QUIP_QISKIT_PAGE_DIR` names a directory (`make demo` points it at `demo/`), the page at `GET /` and its files under `GET /static/`; every other request needs `QUIP_QISKIT_API_KEY` set, and clients send the same value in `X-API-Key`. `QUIP_QISKIT_AUTH=off` drops the key on every route, and the service refuses to start with it unless it binds a loopback address; `make demo` uses it. `.env.example` lists every variable and its default.
 
 ## Tests never contact IBM
 
