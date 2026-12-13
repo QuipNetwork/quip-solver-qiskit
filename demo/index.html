@@ -1,0 +1,2675 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Run a Quantum Circuit · Quip Network</title>
+<link rel="icon" href="data:,">
+<style>
+  /* Quip Network design language, product tier: zinc neutrals, square
+     corners, hairline borders, no shadows, no gradients, mono labels,
+     serif headings. Light only. */
+  @font-face {
+    font-family: "ABC Favorit";
+    src: url("/static/fonts/ABCFavoritVariable.woff2") format("woff2");
+    font-weight: 100 900; font-style: normal; font-display: swap;
+  }
+  @font-face {
+    font-family: "ABC Favorit Mono";
+    src: url("/static/fonts/ABCFavoritMonoVariable.woff2") format("woff2");
+    font-weight: 100 900; font-style: normal; font-display: swap;
+  }
+  @font-face {
+    font-family: "ABC Gaisyr";
+    src: url("/static/fonts/ABCGaisyrVariable.woff2") format("woff2");
+    font-weight: 100 900; font-style: normal; font-display: swap;
+  }
+  @font-face {
+    font-family: "ABC Gaisyr";
+    src: url("/static/fonts/ABCGaisyrVariableItalic.woff2") format("woff2");
+    font-weight: 100 900; font-style: italic; font-display: swap;
+  }
+  :root {
+    --cream: #FAFAFA; --paper: #FFFFFF; --surface: #F4F4F5; --ink: #09090B; --ink-2: #27272A;
+    --muted: #71717B; --faint: #9F9FA9; --line: #D4D4D8; --line-2: #E4E4E7;
+    --green: #67E347; --green-tint: #EEFDCA; --green-ink: #0A832E;
+    --yellow: #FFDE53; --yellow-tint: #FFFCDA; --yellow-ink: #8A6A00;
+    --coral: #FF6C78; --coral-tint: #FFE2DA; --coral-ink: #C93A3F;
+    --cyan: #4CE0FF; --lavender: #A5C3D4; --purple: #B69CFF;
+    --serif: "ABC Gaisyr", Georgia, "Times New Roman", serif;
+    --sans: "ABC Favorit", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+    --mono: "ABC Favorit Mono", ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    --radius-small: 4px;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: light; }
+  body {
+    margin: 0; background: var(--cream); color: var(--ink-2);
+    font-family: var(--sans); line-height: 1.5;
+    -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
+  }
+  p, li { text-wrap: pretty; }
+  h1, h2 { text-wrap: balance; }
+  a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  a:hover { color: var(--ink); text-decoration-color: currentColor; }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  code { font-family: var(--mono); background: var(--surface); padding: .1em .35em; border-radius: var(--radius-small); font-size: .86em; overflow-wrap: anywhere; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 40px 24px 72px; }
+
+  /* mono label: Favorit Mono, 500, uppercase, 0.4px tracking */
+  .mono-label, .brandline .name, .mod-meta, .chip, .kv dt, .sub-head, .field label, .field .label, .label-row, .btn, .pill, .step .name, .total-label, footer.page {
+    font-family: var(--mono); font-weight: 500; letter-spacing: .4px; font-feature-settings: "case"; text-transform: uppercase;
+  }
+  .as-is { text-transform: none; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* ---- header ---- */
+  header.page { border-bottom: 1px solid var(--line); padding-bottom: 22px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px 24px; flex-wrap: wrap; }
+  .title-col { min-width: 0; flex: 1 1 420px; display: flex; flex-direction: column; gap: 12px; }
+  .brandline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 11px; }
+  .mark { height: 24px; width: auto; flex: 0 0 auto; display: block; }
+  .mark path { fill: var(--ink); }
+  .brandline .name { font-size: 12px; color: var(--ink); }
+  h1 { font-family: var(--serif); font-weight: 500; font-size: 44px; line-height: 1.05; margin: 0; letter-spacing: -1px; color: var(--ink); }
+  .subtitle { color: var(--muted); font-size: 15px; margin: 0; max-width: 60ch; }
+  /* status pills; the details show on hover or keyboard focus */
+  .pill { position: relative; align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; font-size: 10.5px; line-height: 1; padding: 5px 8px 4px; background: var(--surface); color: var(--ink-2); border: 1px solid var(--line); cursor: default; }
+  button.pill { cursor: pointer; }
+  button.pill:hover { border-color: currentColor; }
+  .pill .sq { width: 8px; height: 8px; background: var(--faint); flex: 0 0 auto; }
+  .pill.up { background: var(--green-tint); color: var(--green-ink); border-color: color-mix(in oklab, currentColor 32%, transparent); }
+  .pill.up .sq { background: var(--green); }
+  .pill.down { background: var(--coral-tint); color: var(--coral-ink); border-color: color-mix(in oklab, currentColor 32%, transparent); }
+  .pill.down .sq { background: var(--coral); }
+  .pill .tip {
+    display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 10; width: max-content; max-width: min(300px, 80vw);
+    background: var(--paper); border: 1px solid var(--line); padding: 7px 10px; color: var(--ink-2);
+    font-family: var(--sans); font-weight: 400; font-size: 13px; line-height: 1.45; letter-spacing: 0; text-transform: none; font-feature-settings: normal;
+  }
+  .pill:hover .tip, .pill:focus-visible .tip { display: block; }
+
+  /* ---- panels ---- */
+  .bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .s-12 { grid-column: span 12; } .s-7 { grid-column: span 7; } .s-5 { grid-column: span 5; }
+  @media (max-width: 860px) { .s-7, .s-5 { grid-column: span 12; } }
+  .mod { background: var(--paper); border: 1px solid var(--line); display: flex; flex-direction: column; min-width: 0; }
+  .mod.a-green { border-top: 3px solid var(--green); } .a-green .dot { background: var(--green); }
+  .mod.a-coral { border-top: 3px solid var(--coral); } .a-coral .dot { background: var(--coral); }
+  .mod.a-yellow { border-top: 3px solid var(--yellow); } .a-yellow .dot { background: var(--yellow); }
+  .mod-head { display: flex; align-items: center; gap: 9px; padding: 9px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .mod-head .dot { width: 8px; height: 8px; flex: 0 0 auto; background: var(--ink); }
+  .mod-head h2 { font-family: var(--serif); font-weight: 500; font-size: 20px; line-height: 1.2; letter-spacing: -0.4px; color: var(--ink); margin: 0; }
+  .mod-meta { font-size: 11px; color: var(--muted); margin-left: auto; text-align: right; min-width: 0; overflow-wrap: anywhere; }
+  .mod-body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 12px; flex: 1; min-width: 0; }
+  .mod p { margin: 0; font-size: 14px; line-height: 1.55; }
+  .mod ul { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+  .mod ul li { margin: 0 0 4px; }
+  .mod ul li::marker { color: var(--faint); }
+  .note { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  [hidden] { display: none !important; }
+
+  .split { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 0; }
+  .split > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .split > div + div { border-left: 1px solid var(--line-2); padding-left: 20px; margin-left: 20px; }
+  @media (max-width: 860px) { .split { grid-template-columns: minmax(0, 1fr); } .split > div + div { border-left: 0; padding-left: 0; margin-left: 0; border-top: 1px solid var(--line-2); padding-top: 16px; margin-top: 16px; } }
+
+  .sub-head { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--muted); border-top: 1px solid var(--line-2); padding-top: 12px; margin: 2px 0 0; }
+  .link-btn { margin-left: auto; font: inherit; letter-spacing: inherit; text-transform: inherit; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  .link-btn:hover { color: var(--ink); text-decoration-color: currentColor; }
+  .sub-head:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+
+  /* ---- controls ---- */
+  .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .field label, .field .label { font-size: 10.5px; color: var(--muted); }
+  input[type="text"], input[type="password"], input[type="number"], textarea {
+    font: inherit; font-size: 14px; color: var(--ink); background: var(--paper);
+    border: 1px solid var(--line); border-radius: 0; padding: 7px 9px; width: 100%; min-width: 0;
+  }
+  select {
+    font: inherit; font-family: var(--mono); font-size: 13px; color: var(--ink); background: var(--paper);
+    border: 1px solid var(--line); border-radius: 0; padding: 8px 30px 8px 9px; width: 100%; min-width: 0; appearance: none; cursor: pointer;
+  }
+  select:hover { border-color: var(--faint); }
+  .select-wrap { position: relative; min-width: 0; flex: 1; }
+  .backend-stack { display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; }
+  .seg { display: flex; flex: 0 0 auto; }
+  .seg .btn + .btn { margin-left: -1px; }
+  .select-wrap::after { content: ""; position: absolute; right: 11px; top: 50%; margin-top: -2px; border: 4px solid transparent; border-top: 5px solid var(--ink-2); border-bottom: 0; pointer-events: none; }
+  input::placeholder { color: var(--faint); }
+  input:hover, textarea:hover { border-color: var(--faint); }
+  textarea {
+    font-family: var(--mono); font-size: 13px; line-height: 1.55; min-height: 230px; resize: vertical;
+    white-space: pre; overflow: auto; overflow-wrap: normal; tab-size: 2;
+  }
+  input[type="file"] { font: inherit; font-size: 13px; max-width: 100%; color: var(--ink-2); }
+  input[type="file"]::file-selector-button {
+    font-family: var(--mono); font-weight: 500; letter-spacing: .4px; text-transform: uppercase; font-size: 11px;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--ink-2); border-radius: 0; padding: 6px 9px; margin-right: 10px; cursor: pointer;
+  }
+  .btn {
+    font-size: 11px; line-height: 1; padding: 9px 12px 8px; background: var(--paper); color: var(--ink);
+    border: 1px solid var(--ink-2); border-radius: 0; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: var(--surface); }
+  .btn[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+  .btn.primary { background: var(--ink); color: var(--paper); border-color: var(--ink); padding: 11px 18px 10px; font-size: 12px; }
+  .btn.large { padding: 11px 18px 10px; font-size: 12px; }
+  .btn.primary:hover:not(:disabled) { background: var(--ink-2); }
+  .btn:disabled { color: var(--faint); border-color: var(--line); background: var(--surface); cursor: not-allowed; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+  @media (max-width: 520px) { .grid2 { grid-template-columns: minmax(0, 1fr); } }
+
+  .label-row { display: flex; align-items: baseline; gap: 12px; font-size: 10.5px; color: var(--muted); }
+  .label-row .views { margin-left: auto; display: flex; gap: 12px; }
+  .label-row .link-btn { margin-left: 0; }
+  .view-btn[aria-pressed="true"] { color: var(--ink); text-decoration: none; }
+  .view-btn[aria-pressed="false"] { color: var(--muted); }
+  .fold-btn { font: inherit; line-height: 1; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 0; padding: 0 3px; margin-right: 6px; cursor: pointer; }
+  .fold-btn:hover { border-color: var(--ink-2); }
+  .j-fold { color: var(--faint); }
+  .j-key { color: var(--ink); } .j-str { color: var(--green-ink); } .j-num, .j-lit { color: var(--yellow-ink); }
+  /* the request body in full: as tall as the fields beside it, and it scrolls */
+  #request-json { height: auto; max-height: 420px; }
+  /* info buttons: documentation one click away, out of the way */
+  .info { position: relative; display: inline-flex; margin-left: 2px; }
+  .info-btn { width: 16px; height: 16px; padding: 0; display: inline-grid; place-items: center; font-family: var(--mono); font-size: 10px; font-weight: 500; line-height: 1; text-transform: none; color: var(--muted); background: var(--paper); border: 1px solid var(--line); border-radius: 0; cursor: pointer; }
+  .info-btn:hover, .info-btn[aria-expanded="true"] { color: var(--ink); border-color: var(--ink-2); }
+  .popover {
+    position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; width: min(480px, 85vw);
+    display: flex; flex-direction: column; gap: 8px; background: var(--paper); border: 1px solid var(--line); padding: 12px 14px;
+    font-family: var(--sans); font-weight: 400; font-size: 13px; line-height: 1.5; letter-spacing: 0; text-transform: none; color: var(--ink-2); font-feature-settings: normal;
+  }
+  .popover[hidden] { display: none !important; }
+  .popover .pop-title { font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+  .popover .pop-title + * { margin-top: -2px; }
+  .popover p { margin: 0; font-size: 13px; }
+  .popover .kv { font-size: 13px; }
+  /* Submit: the inputs across the top, the request and its notes, then Copy and Submit */
+  .submit-layout { display: flex; flex-direction: column; gap: 16px; }
+  .controls { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 16px 24px; align-items: start; padding-bottom: 16px; border-bottom: 1px solid var(--line-2); }
+  @media (max-width: 520px) { .controls { grid-template-columns: minmax(0, 1fr); } }
+  .actions-bar { display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; border-top: 1px solid var(--line-2); padding-top: 16px; }
+  .actions-bar .note { align-self: center; margin-left: 6px; }
+  .actions-bar .link-btn { align-self: center; font-family: var(--mono); font-size: 10.5px; font-weight: 500; letter-spacing: .4px; text-transform: uppercase; }
+  /* Submit grows a key field while no key works */
+  .submit-unit { display: flex; align-items: stretch; min-width: 0; }
+  .submit-unit input { width: 240px; min-width: 0; border: 1px solid var(--ink); border-left: 0; font-family: var(--mono); font-size: 13px; padding: 0 10px; }
+  .submit-unit input:hover { border-color: var(--ink); }
+  .submit-note-bad { color: var(--coral-ink); }
+  .kv dt code { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--ink); }
+  pre.code {
+    margin: 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.55; color: var(--muted);
+    background: var(--surface); border: 1px solid var(--line-2); padding: 10px 12px;
+    overflow: auto; max-width: 100%; max-height: 340px; white-space: pre;
+  }
+
+  /* ---- chips ---- */
+  .chip { display: inline-block; white-space: nowrap; font-size: 10.5px; line-height: 1; padding: 5px 7px 4px; background: var(--surface); color: var(--ink-2); border: 1px solid var(--line); }
+  .chip.st-flight { background: var(--yellow-tint); color: var(--yellow-ink); border-color: color-mix(in oklab, currentColor 32%, transparent); }
+  .chip.st-done { background: var(--green-tint); color: var(--green-ink); border-color: color-mix(in oklab, currentColor 32%, transparent); }
+  .chip.warn { background: var(--coral-tint); color: var(--coral-ink); border-color: color-mix(in oklab, currentColor 32%, transparent); }
+
+  /* ---- key/value rows ---- */
+  .kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 14px; }
+  .kv dt { font-size: 10.5px; color: var(--muted); padding-top: 3px; }
+  .kv dd { margin: 0; color: var(--ink-2); min-width: 0; overflow-wrap: anywhere; }
+  .kv dd.mono { font-family: var(--mono); font-size: 13px; }
+
+  /* Circuit: the program box with Choose file, Choose preset and Clear along its foot, inside one border.
+     It spans the module; the Interpretation band joins it at the foot once a program is read. */
+  .program-box { display: flex; flex-direction: column; min-width: 0; border: 1px solid var(--line); background: var(--paper); }
+  .program-box:hover { border-color: var(--faint); }
+  .program-box:has(#program:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+  .program-box textarea { border: 0; min-height: 0; resize: none; overflow-y: hidden; }
+  .program-box textarea:focus-visible { outline: 0; }
+  .program-bar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px; border-top: 1px solid var(--line-2); background: var(--surface); }
+  /* the preset list, styled as a button that always reads Choose preset */
+  .preset-pick { flex: 0 0 auto; }
+  .preset-pick select {
+    font-family: var(--mono); font-weight: 500; letter-spacing: .4px; font-feature-settings: "case"; text-transform: uppercase; font-size: 11px; line-height: 1;
+    width: auto; field-sizing: content; padding: 9px 28px 8px 12px; color: var(--ink); background: var(--paper); border: 1px solid var(--ink-2);
+  }
+  .preset-pick select:hover { background: var(--surface); border-color: var(--ink-2); }
+  .preset-pick option { font-family: var(--sans); font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 13px; }
+  .file-name { flex: 1 1 120px; min-width: 0; text-align: right; font-family: var(--mono); font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The Interpretation: a band under the button strip, inside the same border, there only while
+     a program is read. Closed, it takes no height. */
+  .band { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; border-top: 0 solid var(--line-2);
+    transition: grid-template-rows 160ms ease, opacity 160ms ease, visibility 0s linear 160ms; }
+  .band.open { grid-template-rows: 1fr; opacity: 1; visibility: visible; border-top-width: 1px;
+    transition: grid-template-rows 160ms ease, opacity 160ms ease, visibility 0s; }
+  .band-inner { min-height: 0; overflow: hidden; }
+  .band-body { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; padding: 10px 12px; }
+  .band-flags { list-style: none; margin: 0; padding: 0 !important; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .band-flags:empty { display: none; }
+  .band-flags li { margin: 0 !important; }
+  .band-flags .chip { white-space: normal; line-height: 1.25; }
+  /* the figures in one row; the gate mix takes what is left */
+  .band-figs { margin: 0; flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 24px; }
+  /* each figure: its label with the detail beside it, then the numeral under them */
+  .fig { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 4px 6px; min-width: 0; }
+  .fig.wide { display: flex; flex-direction: column; align-items: stretch; flex: 1 1 160px; gap: 4px; padding-top: 4px; }
+  .fig-top { grid-column: 1 / -1; grid-row: 2; display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .fig dd { display: contents; }
+  .fig .numeral { font-family: var(--mono); font-size: 22px; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .fig dt { grid-column: 1; grid-row: 1; font-family: var(--mono); font-weight: 500; font-size: 10px; letter-spacing: .4px; text-transform: uppercase; font-feature-settings: "case"; color: var(--muted); }
+  /* one line; the whole text is the tooltip and stays readable to screen readers */
+  .fig .detail { grid-column: 2; grid-row: 1; max-width: 26ch; font-family: var(--mono); font-size: 11.5px; line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  .qubit-row { display: flex; flex-wrap: wrap; gap: 2px; min-width: 0; }
+  .qubit-row i { width: 8px; height: 8px; border: 1px solid var(--ink-2); background: var(--paper); }
+  .qubit-row i.on { background: var(--ink); }
+  .gate-bar { display: flex; height: 8px; border: 1px solid var(--line); }
+  .gate-bar i { display: block; min-width: 2px; }
+  .gate-key { display: flex; flex-wrap: wrap; gap: 2px 8px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); }
+  .gate-key span { display: inline-flex; align-items: center; gap: 4px; }
+  .gate-key i { width: 7px; height: 7px; flex: 0 0 auto; }
+  @media (prefers-reduced-motion: reduce) { .band, .band.open { transition: none; } }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+  .format-line { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  /* the program's label at the left and its format detail opposite it, on one line that keeps its
+     height while the detail is empty; on a phone the detail may wrap under the label */
+  .program-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 22px; }
+  .program-head .format-line { flex: 0 1 auto; justify-content: flex-end; text-align: right; line-height: 1.3; }
+  @media (max-width: 520px) { .program-head .format-line { justify-content: flex-start; text-align: left; } }
+  .warn-text { color: var(--coral-ink); }
+
+  /* ---- status ---- */
+  .big { font-family: var(--serif); font-size: 34px; font-weight: 500; line-height: 1; letter-spacing: -0.6px; font-variant-numeric: tabular-nums; color: var(--ink); }
+  /* the stepper: queued, running, then done or failed */
+  .status-grid { display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 16px 40px; align-items: center; }
+  @media (max-width: 520px) { .status-grid { grid-template-columns: minmax(0, 1fr); } }
+  .stepper { list-style: none; margin: 0; padding: 0 !important; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .step { margin: 0 !important; display: flex; flex-direction: column; gap: 3px; min-width: 0; padding-right: 12px; }
+  .step .rail { display: flex; align-items: center; height: 8px; margin: 0 -12px 9px 0; }
+  .step .rail .sq { width: 8px; height: 8px; flex: 0 0 auto; background: var(--line); }
+  .step .rail::after { content: ""; flex: 1; height: 1px; margin: 0 6px; background: var(--line); }
+  .step:last-child .rail::after { display: none; }
+  .step .name { font-size: 10.5px; color: var(--faint); }
+  .step .when { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--ink); min-height: 1.5em; }
+  .step .sub { font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+  .step.active .sq { background: var(--yellow); } .step.active .name { color: var(--yellow-ink); }
+  .step.passed .sq { background: var(--ink); } .step.passed .name { color: var(--ink); }
+  .step.passed .rail::after, .step.skipped .rail::after { background: var(--ink); }
+  .step.skipped .sq { background: var(--faint); } .step.skipped .name { color: var(--muted); }
+  .step.done .sq { background: var(--green); } .step.done .name { color: var(--green-ink); }
+  .step.failed .sq { background: var(--coral); } .step.failed .name { color: var(--coral-ink); }
+  .total { text-align: right; display: flex; flex-direction: column; gap: 6px; }
+  @media (max-width: 520px) { .total { text-align: left; } }
+  .total-label { font-size: 10.5px; color: var(--muted); }
+  .poll-note { font-size: 13px; color: var(--coral-ink); margin: 0; }
+
+  /* ---- result ---- */
+  .chart { display: grid; grid-template-columns: minmax(0, max-content) minmax(60px, 1fr) max-content; gap: 6px 12px; align-items: center; font-size: 13px; }
+  .chart .k { font-family: var(--mono); font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; max-width: 22ch; }
+  .chart .k.other { font-family: var(--sans); color: var(--muted); }
+  .chart .track { height: 14px; background: var(--line-2); }
+  .chart .fill { height: 100%; background: var(--ink); min-width: 1px; }
+  .chart .fill.other { background: var(--faint); }
+  .chart .v { font-family: var(--mono); font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); text-align: right; }
+  .table-box { overflow: auto; max-height: 320px; border: 1px solid var(--line-2); }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line-2); }
+  th { font-family: var(--mono); font-weight: 500; font-size: 10.5px; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); background: var(--surface); position: sticky; top: 0; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  td.n { font-family: var(--mono); font-size: 12.5px; }
+  td.k { font-family: var(--mono); font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; }
+  /* the result on the left, its raw JSON beside it, as tall as the result */
+  .result-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .result-main, #result-done, #result-failed { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .result-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; border-left: 1px solid var(--line-2); padding-left: 20px; margin-left: 20px; }
+  .result-side pre.code { flex: 1 1 0; min-height: 240px; max-height: none; }
+  @media (max-width: 860px) {
+    .result-grid { grid-template-columns: minmax(0, 1fr); }
+    .result-side { border-left: 0; padding-left: 0; margin-left: 0; border-top: 1px solid var(--line-2); padding-top: 16px; margin-top: 16px; }
+    .result-side pre.code { flex: none; max-height: 340px; }
+  }
+  .err-code { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .live { font-size: 13px; color: var(--green-ink); min-height: 1em; }
+
+  /* ---- documentation: all of it visible at rest, in columns on a wide screen ---- */
+  .head-link { align-self: center; font-size: 10.5px; color: var(--ink); }
+  .doc-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .doc-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 1px solid var(--line-2); padding-top: 16px; }
+  .doc-cols > div, .doc-two > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .doc-cols > div + div, .doc-two > div + div { border-left: 1px solid var(--line-2); padding-left: 20px; margin-left: 20px; }
+  .doc-full { display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--line-2); padding-top: 16px; }
+  #docs pre.code { max-height: none; color: var(--ink-2); }
+  #docs .kv { font-size: 13.5px; }
+  #docs ul { font-size: 13.5px; }
+  #docs .table-box { max-height: none; }
+  #docs td { vertical-align: top; }
+  #docs td.k { white-space: nowrap; }
+  #docs tbody tr:last-child td { border-bottom: 0; }
+  @media (max-width: 860px) {
+    .doc-cols, .doc-two { grid-template-columns: minmax(0, 1fr); }
+    .doc-cols > div + div, .doc-two > div + div { border-left: 0; padding-left: 0; margin-left: 0; border-top: 1px solid var(--line-2); padding-top: 16px; margin-top: 16px; }
+  }
+  /* on a phone each error code is a block: code, meaning, where */
+  @media (max-width: 520px) {
+    #docs thead { display: none; }
+    #docs tbody tr { display: block; padding: 8px 10px; border-bottom: 1px solid var(--line-2); }
+    #docs tbody tr:last-child { border-bottom: 0; }
+    #docs tbody td { display: block; padding: 2px 0; border: 0; }
+    #docs tbody td:last-child { color: var(--muted); }
+  }
+
+  footer.page { margin-top: 32px; color: var(--muted); font-size: 11px; border-top: 1px solid var(--line); padding-top: 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: space-between; }
+
+  /* ---- tabs: page views and roadmap stages ---- */
+  .tabs { display: flex; flex-wrap: wrap; border: 1px solid var(--line); background: var(--surface); margin-bottom: 14px; }
+  .tab { appearance: none; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; padding: 10px 16px 9px; text-align: left; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; flex: 1 1 200px; min-width: 0; font: inherit; text-decoration: none; --t: var(--ink); }
+  .tab:last-child { border-right: 0; }
+  .tab b { font-family: var(--serif); font-weight: 500; font-size: 24px; line-height: 1.1; letter-spacing: -.6px; color: var(--ink-2); }
+  .tab .pill { align-self: center; font-family: var(--mono); font-weight: 500; font-size: 10.5px; letter-spacing: .4px; text-transform: uppercase; padding: 3px 7px 2px; border: 1px solid var(--line); background: var(--cream); color: var(--muted); }
+  .tab:hover { background: var(--paper); color: var(--muted); }
+  .tab[aria-selected="true"] { background: var(--paper); box-shadow: inset 0 3px 0 0 var(--t); }
+  .tab[aria-selected="true"] b { color: var(--ink); }
+  .tab[aria-selected="true"] .pill { background: color-mix(in srgb, var(--t) 28%, var(--paper)); color: var(--ink); border-color: color-mix(in srgb, var(--ink) 45%, transparent); }
+  .page-tabs .tab { --t: var(--ink); }
+  .t-v0 { --t: var(--yellow); } .t-v1 { --t: var(--green); } .t-v2 { --t: var(--cyan); } .t-v3 { --t: var(--lavender); }
+  .preview-chip, #service-state { margin-left: 4px; }
+  /* the state pill sits beside the preview chip: same box, and its tip
+     opens rightwards from the left of the page */
+  #service-state { align-self: center; padding: 5px 7px 4px; }
+  #service-state .tip { left: 0; right: auto; }
+  @media (max-width: 520px) { .brandline { position: relative; } #service-state { position: static; } }
+  @media (max-width: 360px) { #service-state { margin-left: 0; } }
+  /* the roadmap's stage tabs: compact chips, not the page's serif tabs */
+  .roadmap > .tabs { border: 0; background: none; gap: 6px; }
+  .roadmap > .tabs .tab { flex: 0 0 auto; padding: 6px 10px 5px; gap: 8px; border: 1px solid var(--line); background: var(--paper); box-shadow: none; }
+  .roadmap > .tabs .tab b { font-family: var(--mono); font-weight: 500; font-size: 11px; line-height: 1.2; letter-spacing: .4px; text-transform: uppercase; font-feature-settings: "case"; color: var(--ink-2); }
+  .roadmap > .tabs .tab .pill { padding: 0; border: 0; background: none; font-size: 10px; color: var(--muted); }
+  .roadmap > .tabs .tab:hover { border-color: var(--ink-2); }
+  .roadmap > .tabs .tab[aria-selected="true"] { background: color-mix(in srgb, var(--t) 28%, var(--paper)); border-color: color-mix(in srgb, var(--ink) 45%, transparent); box-shadow: none; }
+  .roadmap > .tabs .tab[aria-selected="true"] .pill { background: none; color: var(--ink-2); }
+
+  /* ---- documentation: one reading column ---- */
+  .doc { background: var(--paper); border: 1px solid var(--line); padding: 28px 32px 36px; }
+  .doc > h2 { font-family: var(--serif); font-weight: 500; font-size: 34px; line-height: 1.1; letter-spacing: -.8px; color: var(--ink); margin: 0 0 14px; }
+  /* each part is a section: a hairline above, room on both sides, and a
+     mono number above its heading (from a counter, silent to screen readers) */
+  .doc { counter-reset: doc-sec; }
+  .doc-sec { counter-increment: doc-sec; border-top: 1px solid var(--line); margin-top: 44px; padding-top: 40px; }
+  .doc-toc + .doc-sec { margin-top: 28px; }
+  .doc-sec > h3 { font-family: var(--serif); font-weight: 500; font-size: 24px; line-height: 1.2; letter-spacing: -.5px; color: var(--ink); margin: 0 0 14px; scroll-margin-top: 16px; }
+  .doc-sec > h3::before { content: counter(doc-sec, decimal-leading-zero) / ""; display: block; margin: 0 0 8px; font-family: var(--mono); font-weight: 500; font-size: 11px; line-height: 1.2; letter-spacing: .4px; color: var(--muted); }
+  .doc-sec > p, .doc-sec > ul, .doc-sec > ol { max-width: 70ch; }
+  .doc-sec > p { margin: 0 0 12px; font-size: 15px; line-height: 1.6; }
+  .doc-sec > ul, .doc-sec > ol { margin: 0 0 12px; padding-left: 20px; font-size: 15px; line-height: 1.6; }
+  .doc-sec > :last-child { margin-bottom: 0; }
+  .doc li { margin: 0 0 6px; }
+  .doc li::marker { color: var(--faint); }
+  .doc b { font-weight: 600; color: var(--ink); }
+  .doc pre.code { margin: 0 0 14px; max-height: none; }
+  .doc .table-box { margin: 0 0 10px; max-height: none; }
+  .doc td { vertical-align: top; }
+  .doc td.k { white-space: nowrap; }
+  .doc-label { font-family: var(--mono); font-weight: 500; font-size: 10.5px; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); margin: 16px 0 6px !important; }
+  /* the section links: the same compact chips as the roadmap's stage tabs */
+  .doc-toc { display: flex; flex-wrap: wrap; gap: 6px; }
+  .doc-toc a { padding: 6px 10px 5px; border: 1px solid var(--line); background: var(--paper); font-family: var(--mono); font-weight: 500; font-size: 11px; line-height: 1.2; letter-spacing: .4px; text-transform: uppercase; font-feature-settings: "case"; color: var(--ink-2); text-decoration: none; }
+  /* the curl / Python example selector: the same chips, the chosen one tinted */
+  .ex { margin: 16px 0 0; }
+  .ex-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+  .chip-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip-tabs [role="tab"] { appearance: none; cursor: pointer; padding: 6px 10px 5px; border: 1px solid var(--line); background: var(--paper); font-family: var(--mono); font-weight: 500; font-size: 11px; line-height: 1.2; letter-spacing: .4px; text-transform: uppercase; font-feature-settings: "case"; color: var(--ink-2); }
+  .chip-tabs [role="tab"]:hover { border-color: var(--ink-2); }
+  .chip-tabs [role="tab"][aria-selected="true"] { background: color-mix(in srgb, var(--purple) 28%, var(--paper)); border-color: color-mix(in srgb, var(--ink) 45%, transparent); }
+  .ex .doc-label { margin: 0 0 6px !important; }
+  .doc-toc a:hover, .doc-toc a:focus-visible { border-color: var(--ink-2); background: color-mix(in srgb, var(--purple) 28%, var(--paper)); }
+  @media (max-width: 520px) { .doc { padding: 20px 16px 28px; } .doc > h2 { font-size: 28px; } .doc-sec { margin-top: 32px; padding-top: 28px; } }
+
+  /* ---- roadmap ---- */
+  .roadmap { display: grid; gap: 12px; }
+  .roadmap > .tabs { margin-bottom: 0; }
+  .stage { display: grid; gap: 12px; }
+  .a-plain { --acc: var(--ink); } .a-v0 { --acc: var(--yellow); } .a-v1 { --acc: var(--green); } .a-v2 { --acc: var(--cyan); } .a-v3 { --acc: var(--lavender); }
+  .stage .mod-head .dot { background: var(--acc); }
+  .lead { background: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--acc, var(--ink)); padding: 18px 20px; display: grid; gap: 10px; }
+  .lead h2 { font-family: var(--serif); font-weight: 500; font-style: italic; font-size: 24px; line-height: 1.2; letter-spacing: -.4px; color: var(--ink); margin: 0; max-width: 52ch; text-wrap: balance; }
+  .lead p { margin: 0; color: var(--muted); font-size: 14px; }
+  .lead .meta { display: flex; flex-wrap: wrap; gap: 6px; }
+  .rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 16px; margin: 0; font-size: 14px; }
+  .rows dt { font-family: var(--serif); font-weight: 500; font-size: 16px; color: var(--ink); padding: 9px 0; border-top: 1px solid var(--line-2); }
+  .rows dd { margin: 0; padding: 9px 0; border-top: 1px solid var(--line-2); }
+  .rows dt:first-of-type, .rows dt:first-of-type + dd { border-top: 0; padding-top: 0; }
+  .stage .mod ol, .stage .mod ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  @media (max-width: 860px) { .tab b { font-size: 20px; } .rows { grid-template-columns: minmax(0, 1fr); } .rows dd { border-top: 0; padding-top: 0; } }
+
+  /* ---- roadmap job path ---- */
+  .flowbox { background: var(--paper); border: 1px solid var(--line); min-width: 0; }
+  .flowbox .head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .flowbox .head .dot { width: 8px; height: 8px; background: var(--acc, var(--ink)); flex: none; }
+  .flowbox .mono { font-family: var(--mono); font-weight: 500; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+  .flowbox .head .mono { color: var(--ink-2); }
+  .flowbox .head .right { margin-left: auto; text-align: right; }
+  .lay { padding: 16px 16px 6px; overflow-x: auto; }
+  .lay > .stage { display: block; min-width: 860px; overflow: hidden; transition: aspect-ratio .7s cubic-bezier(.3, .7, .2, 1); }
+  .lay > .stage svg { display: block; width: 100%; height: auto; }
+  /* What stays moves, what is added rises in, what is dropped slides out. */
+  .lay .ly, .lay .md { transition: transform .7s cubic-bezier(.3, .7, .2, 1), opacity .45s ease; }
+  .lay .band { fill: var(--surface); stroke: var(--line-2); }
+  .lay .box { fill: var(--paper); stroke: var(--line); transition: width .7s cubic-bezier(.3, .7, .2, 1); }
+  .lay .fresh .box { animation: lay-flash 1.8s .45s both; }
+  @keyframes lay-flash { 0%, 55% { stroke: var(--ink); stroke-width: 2; fill: color-mix(in srgb, var(--acc, var(--ink)) 22%, var(--paper)); } }
+  .lay .mk { transition: fill .5s .25s; }
+  .lay .ll { font-family: var(--mono); font-weight: 500; font-size: 11px; letter-spacing: .4px; text-transform: uppercase; fill: var(--ink-2); }
+  .lay .lr { font-family: var(--sans); font-size: 11px; fill: var(--muted); }
+  .lay .ml { font-family: var(--serif); font-weight: 500; font-size: 14.5px; letter-spacing: -.2px; fill: var(--ink); }
+  .lay .ms { font-family: var(--sans); font-size: 11px; fill: var(--muted); }
+  .lay .route { fill: none; stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 4; animation: lay-march .6s linear infinite, lay-fade .5s both; }
+  .lay .route.alt { stroke: var(--muted); stroke-dasharray: 2 5; }
+  .lay .an { transform-box: fill-box; animation: lay-pop .4s cubic-bezier(.2, .7, .2, 1) var(--d, 0ms) both; }
+  .lay .bd { fill: var(--paper); stroke: var(--ink); }
+  .lay .bn { font-family: var(--mono); font-weight: 500; font-size: 10px; fill: var(--ink); text-anchor: middle; font-variant-numeric: tabular-nums; }
+  .lay .pk { fill: var(--acc, var(--ink)); stroke: var(--ink); stroke-width: 1.5; animation: lay-fade .3s var(--d, 0ms) both; }
+  .lay .k-0 { fill: transparent; } .lay .k-n { fill: var(--green); } .lay .k-y { fill: var(--yellow); } .lay .k-d { fill: url(#kd); } .lay .s-g { stop-color: var(--green); } .lay .s-y { stop-color: var(--yellow); } .lay .k-e { fill: var(--ink); } .lay .k-x { fill: var(--purple); } .lay .k-p { fill: var(--cyan); }
+  @keyframes lay-march { to { stroke-dashoffset: -8; } }
+  @keyframes lay-pop { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes lay-fade { from { opacity: 0; } }
+  .lay .md { cursor: pointer; outline: none; }
+  .lay .md:hover .box { stroke: var(--ink); }
+  .lay .md:focus-visible .box { stroke: var(--coral); stroke-width: 2; }
+  .lay .md.sel .box { stroke: var(--ink); stroke-width: 2; fill: color-mix(in srgb, var(--acc, var(--ink)) 20%, var(--paper)); }
+  .lay .nn { font-family: var(--mono); font-weight: 500; font-size: 10px; fill: var(--muted); text-anchor: end; font-variant-numeric: tabular-nums; }
+  .flowbox .detail { margin: 0 16px 12px; padding: 12px 14px; border: 1px solid var(--line-2); background: var(--cream); display: grid; gap: 8px; min-height: 92px; align-content: start; font-size: 14px; }
+  .flowbox .detail p { margin: 0; }
+  .flowbox .detail .rec { color: var(--muted); }
+  .flowbox .detail .dh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .flowbox .detail .dh strong { font-family: var(--serif); font-weight: 500; font-size: 20px; letter-spacing: -.4px; color: var(--ink); }
+  .flowbox .detail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; align-content: start; }
+  .flowbox .visits li { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: baseline; }
+  .flowbox .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding: 0 16px 14px; color: var(--muted); font-size: 12.5px; }
+  .flowbox .legend span { display: inline-flex; gap: 6px; align-items: center; }
+  .flowbox .legend i { width: 8px; height: 8px; display: inline-block; }
+  .flowbox .legend i.k-n { background: var(--green); } .flowbox .legend i.k-y { background: var(--yellow); } .flowbox .legend i.k-d { background: linear-gradient(180deg, var(--green) 50%, var(--yellow) 50%); } .flowbox .legend i.k-e { background: var(--ink); } .flowbox .legend i.k-x { background: var(--purple); } .flowbox .legend i.k-p { background: var(--cyan); }
+  @media (prefers-reduced-motion: reduce) { .lay .route, .lay .an, .lay .fresh .box { animation: none !important; } .lay .ly, .lay .md, .lay .box, .lay > .stage { transition: none !important; } .lay .pk { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <header class="page">
+    <div class="title-col">
+      <div class="brandline">
+        <svg class="mark" viewBox="0 0 300 293" aria-hidden="true" focusable="false"><path fill-rule="evenodd" clip-rule="evenodd" d="M294.594 0.455725C296.828 -0.81248 299.543 0.743769 299.939 2.9471C299.942 2.95848 299.958 2.95928 299.961 2.94801C299.965 2.93511 299.985 2.93927 299.983 2.95261C299.977 3.00539 299.97 3.05866 299.964 3.11153V3.11705C300.012 3.50355 299.988 3.90736 299.879 4.31772C299.823 4.52759 299.766 4.73796 299.738 4.95342C299.642 5.70572 299.539 6.46846 299.43 7.23993C299.399 7.4598 299.404 7.68404 299.382 7.90503C299.375 7.97989 299.362 8.05595 299.345 8.13286C299.302 8.32793 299.245 8.51395 299.216 8.71161C291.712 58.9393 268.412 146.421 238.851 146.855C269.577 147.317 299.936 242.08 300 290.089C300 290.108 299.971 290.109 299.965 290.091C299.96 290.074 299.935 290.075 299.931 290.092C299.509 292.275 296.815 293.805 294.594 292.544C288.969 289.352 282.176 285.856 274.838 282.079C245.635 267.049 207.78 247.567 200.43 225.024C200.087 223.974 199.227 223.163 198.146 222.943C185.124 220.29 175.57 215.28 168.564 208.823C167.379 207.731 165.519 207.731 164.466 208.951C159.819 214.337 155.714 220.698 152.957 225.643C151.785 227.746 148.512 227.788 147.313 225.701C144.476 220.76 140.296 214.326 135.504 208.912C134.446 207.718 132.61 207.732 131.437 208.813C124.43 215.274 114.874 220.289 101.845 222.943C100.764 223.163 99.9028 223.974 99.5606 225.024C92.2101 247.567 54.3561 267.049 25.1535 282.078C17.8147 285.855 11.0222 289.352 5.39759 292.544C3.18108 293.802 0.492677 292.282 0.061876 290.107C0.0587161 290.091 0.0364552 290.09 0.0315698 290.105C0.0265653 290.122 0.001624 290.119 0.00126367 290.102C0.00189322 289.946 0.00391263 289.789 0.00493714 289.632C0.000900917 289.535 0.00156139 289.438 0.00677388 289.339C0.47954 241.1 30.5832 147.318 61.149 146.859C31.5983 146.425 8.30957 58.9996 0.791979 8.76397C0.760306 8.55252 0.698137 8.35417 0.65055 8.14572C0.631663 8.06295 0.618662 7.98085 0.61106 7.90044C0.588981 7.66656 0.596109 7.42938 0.563305 7.19676C0.459161 6.45911 0.360301 5.72956 0.26759 5.00946C0.238436 4.78315 0.176686 4.5625 0.11606 4.34252C-0.00350369 3.90861 -0.0271065 3.48158 0.0288147 3.07479V3.06928C0.0238022 3.02638 0.0190332 2.9835 0.0141208 2.94067C0.0127529 2.92874 0.0308904 2.92457 0.0343249 2.93607C0.0373165 2.94592 0.0516422 2.94522 0.0536107 2.93515C0.457982 0.738037 3.16691 -0.81042 5.39759 0.455725C11.0222 3.6483 17.8146 7.14477 25.1535 10.9219C54.3562 25.9515 92.2101 45.4339 99.5606 67.9772C99.9027 69.0265 100.763 69.8377 101.845 70.058C115.118 72.7617 124.787 77.9145 131.828 84.5515C133.008 85.663 134.879 85.6783 135.942 84.455C140.55 79.1497 144.562 72.9593 147.312 68.1711C148.511 66.0835 151.786 66.1265 152.959 68.2289C155.63 73.0183 159.566 79.1374 164.035 84.4109C165.093 85.6594 166.987 85.6577 168.178 84.5358C175.218 77.9063 184.884 72.7596 198.147 70.058C199.227 69.8376 200.088 69.0264 200.43 67.9772C207.78 45.4339 245.635 25.9515 274.838 10.9219C282.177 7.14482 288.969 3.6483 294.594 0.455725ZM140.148 163.355C140.506 161.049 138.563 159.09 136.251 159.399C130.047 160.229 124.559 161.738 120.029 164.218C114.374 167.316 109.757 172.154 107.13 180.534C105.898 184.462 102.49 187.287 98.4402 187.783L98.0472 187.824C91.4665 188.377 84.0127 191.565 75.864 197.576C67.7695 203.548 59.5857 211.869 51.6687 221.67C49.8226 223.955 48.0024 226.306 46.2136 228.708C43.6885 232.099 48.1125 236.344 51.6742 234.067C64.8094 225.667 79.2282 218.595 94.4187 214.42C125.733 205.812 137.237 182.097 140.148 163.355ZM163.228 159.399C160.917 159.09 158.974 161.049 159.332 163.355C162.242 182.097 173.746 205.812 205.061 214.42C220.251 218.595 234.669 225.667 247.805 234.067C251.366 236.345 255.791 232.099 253.265 228.708C251.476 226.306 249.657 223.955 247.811 221.67C239.894 211.869 231.71 203.548 223.616 197.576C215.467 191.565 208.013 188.377 201.432 187.824L201.038 187.783C196.989 187.287 193.582 184.461 192.35 180.534C189.722 172.154 185.105 167.316 179.449 164.218C174.92 161.738 169.433 160.229 163.228 159.399ZM231.637 167.66C230.892 164.677 223.233 166.869 221.097 169.079C218.902 171.349 222.08 180.359 224.844 181.885C226.43 182.76 227.998 183.706 229.548 184.719C232.173 186.432 236.572 183.044 235.486 180.103C233.779 175.483 232.55 171.321 231.637 167.66ZM78.9166 169.096C76.7755 166.885 69.1047 164.698 68.3582 167.684C67.4453 171.339 66.2183 175.491 64.5157 180.099C63.4292 183.04 67.8255 186.427 70.4502 184.713C72.0073 183.697 73.5822 182.747 75.1743 181.869C77.9419 180.344 81.1145 171.368 78.9166 169.096ZM104.201 131.923C102.201 129.578 93.9909 130.146 92.0704 132.557C86.1018 140.052 76.4885 144.954 70.9672 146.731C70.9453 146.738 70.9264 146.751 70.9112 146.769C70.8651 146.821 70.8666 146.901 70.9131 146.953C70.9284 146.971 70.9471 146.985 70.9691 146.992C76.4959 148.771 86.1221 153.585 92.0888 161.025C94.012 163.423 102.08 163.959 104.061 161.608C113.054 150.935 126.948 147.557 140.937 146.691C127.021 145.828 113.198 142.47 104.201 131.923ZM207.946 132.576C206.023 130.165 197.778 129.596 195.774 131.942C186.778 142.474 172.964 145.828 159.057 146.691C173.034 147.556 186.916 150.93 195.909 161.583C197.894 163.933 206.004 163.395 207.931 160.998C213.899 153.571 223.51 148.766 229.031 146.989C229.053 146.982 229.073 146.968 229.088 146.951C229.134 146.898 229.134 146.818 229.088 146.765C229.073 146.748 229.054 146.734 229.032 146.727C223.516 144.952 213.917 140.058 207.946 132.576ZM51.6742 58.8146C48.1126 56.5373 43.6889 60.7821 46.2136 64.1731C48.0023 66.575 49.8226 68.9265 51.6687 71.2118C59.5858 81.0126 67.7695 89.3343 75.864 95.3061C84.0126 101.318 91.4666 104.504 98.0472 105.057L98.4402 105.099C102.49 105.594 105.898 108.421 107.13 112.349C109.757 120.728 114.374 125.566 120.029 128.663C124.559 131.144 130.047 132.653 136.251 133.482C138.563 133.791 140.506 131.833 140.148 129.527C137.237 110.786 125.733 87.0698 94.4187 78.4617C79.2282 74.286 64.8094 67.2148 51.6742 58.8146ZM253.265 64.1731C255.791 60.7819 251.366 56.5368 247.805 58.8146C234.669 67.2147 220.251 74.2861 205.061 78.4617C173.746 87.0698 162.242 110.786 159.332 129.527C158.974 131.833 160.917 133.791 163.228 133.482C169.433 132.653 174.92 131.144 179.449 128.663C185.105 125.566 189.722 120.728 192.35 112.349C193.582 108.421 196.988 105.594 201.038 105.099L201.432 105.057C208.013 104.504 215.467 101.318 223.616 95.3061C231.71 89.3342 239.894 81.0128 247.811 71.2118C249.657 68.9265 251.476 66.575 253.265 64.1731ZM70.3639 108.23C67.7062 106.49 63.0903 110.065 64.2191 113.035C66.5645 119.206 68.0467 124.554 69.0497 129.008C69.5889 131.402 74.0061 131.654 75.2266 129.525C79.3491 122.334 85.4636 119.086 90.646 118.087C91.0062 118.017 91.045 117.186 90.6892 117.097C83.6337 115.561 76.8446 112.473 70.3639 108.23ZM235.779 113.031C236.908 110.061 232.291 106.485 229.633 108.225C223.162 112.462 216.385 115.548 209.341 117.088C208.982 117.178 209.02 118.017 209.384 118.089C214.55 119.093 220.637 122.333 224.751 129.482C225.979 131.617 230.418 131.364 230.96 128.962C231.963 124.517 233.442 119.182 235.779 113.031Z"/></svg>
+        <span class="name">Quip Network</span>
+        <span class="chip st-flight preview-chip">Demo preview</span>
+        <div class="pill" id="service-state" tabindex="0" aria-describedby="service-detail"><span class="sq"></span><span id="service-text" role="status">Checking</span><span class="tip" id="service-detail" role="tooltip">Checking whether the service answers.</span></div>
+      </div>
+      <h1>Run a Quantum Circuit</h1>
+      <p class="subtitle">Pick or upload a quantum circuit, send it to this Quip circuit service, watch the job run, and read the measurement counts it returns.</p>
+    </div>
+  </header>
+
+  <nav class="tabs page-tabs" role="tablist" aria-label="Page">
+    <a class="tab" role="tab" id="tab-submit" href="#submit" aria-controls="view-submit" aria-selected="true"><b>Submit</b></a>
+    <a class="tab" role="tab" id="tab-docs" href="#documentation" aria-controls="view-docs" aria-selected="false" tabindex="-1"><b>Documentation</b></a>
+    <a class="tab" role="tab" id="tab-roadmap" href="#roadmap" aria-controls="view-roadmap" aria-selected="false" tabindex="-1"><b>Roadmap</b></a>
+  </nav>
+
+  <main class="bento" id="view-submit" role="tabpanel" aria-labelledby="tab-submit">
+
+    <!-- 1. Circuit -->
+    <section class="mod s-12" aria-labelledby="circuit-title">
+      <div class="mod-head"><span class="dot"></span><h2 id="circuit-title">Circuit</h2><span class="mod-meta" id="circuit-meta">OpenQASM</span></div>
+      <div class="mod-body">
+          <div class="program-col">
+            <div class="field">
+              <div class="program-head">
+                <label for="program">OpenQASM program</label>
+                <div class="format-line" id="format-line" aria-live="polite"></div>
+              </div>
+              <div class="program-box">
+                <textarea id="program" rows="5" placeholder="No program yet: choose a file or a preset, or write one." spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+                <div class="program-bar">
+                  <input type="file" id="program-file" class="visually-hidden" tabindex="-1" aria-hidden="true" accept=".qasm,.qasm2,.qasm3,.txt,text/plain">
+                  <button type="button" class="btn" id="source-file">Choose file</button>
+                  <div class="select-wrap preset-pick" id="preset-wrap"><select id="preset" aria-label="Preset">
+                <option value="">Choose preset</option>
+                <option value="bell">Bell Pair: Two Entangled Qubits</option>
+                <option value="ghz">GHZ State: Three Entangled Qubits</option>
+                <option value="bv">Bernstein-Vazirani: Find 1011</option>
+                <option value="grover">Grover Search: Find 10</option>
+                <option value="loop">Refused Example: A For Loop</option>
+              </select></div>
+                  <button type="button" class="btn" id="program-clear" disabled>Clear</button>
+                  <span class="file-name" id="file-name"></span>
+                </div>
+                <div class="band" id="reading" aria-labelledby="reading-title" title="What this page reads from the program text. The service parses the program itself and decides what it accepts.">
+                  <div class="band-inner"><div class="band-body">
+                    <div class="visually-hidden" id="reading-title" role="heading" aria-level="3">Interpretation</div>
+                    <p class="visually-hidden">What this page reads from the program text. The service parses the program itself and decides what it accepts.</p>
+                    <ul class="band-flags" id="reading-flags"></ul>
+                    <dl class="band-figs" id="reading-facts"></dl>
+                  </div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+      </div>
+    </section>
+
+    <!-- 2. Submit -->
+    <section class="mod s-12" aria-labelledby="submit-title">
+      <div class="mod-head"><span class="dot"></span><h2 id="submit-title">Submit</h2><span class="mod-meta">POST /jobs</span></div>
+      <div class="mod-body">
+        <form id="submit-form" class="submit-layout" autocomplete="off">
+          <div class="controls">
+            <div class="field">
+              <label for="shots">Shots</label>
+              <input type="number" id="shots" name="shots" min="1" max="100000" step="1" value="1000" inputmode="numeric">
+              <span class="note" id="shots-note">How many times the circuit runs.</span>
+            </div>
+            <div class="field">
+              <label for="backend" id="backend-label">Backend</label>
+              <div class="backend-stack" id="backend-select-wrap">
+                <div class="seg" role="group" aria-label="Backend class">
+                  <button type="button" class="btn" id="class-sim" data-backend-class="sim" aria-pressed="true">Simulated</button>
+                  <button type="button" class="btn" id="class-real" data-backend-class="real" aria-pressed="false">IBM hardware</button>
+                </div>
+                <div class="select-wrap"><select id="backend" name="backend"></select></div>
+              </div>
+              <input type="text" id="backend-text" name="backend-text" placeholder="service default" spellcheck="false" autocapitalize="off" autocomplete="off" hidden>
+              <span class="note" id="backend-note"></span>
+            </div>
+          </div>
+          <div class="field">
+            <div class="label-row">
+              <span class="label" id="request-label">The request this page will send</span>
+              <div class="info"><button type="button" class="info-btn" aria-expanded="false" aria-controls="request-doc" aria-label="About the request">i</button>
+                <div class="popover" id="request-doc" hidden>
+                  <div class="pop-title">The request, field by field</div>
+                  <dl class="kv" id="request-fields"></dl>
+                  <div class="pop-title">What comes back</div>
+                  <p id="request-reply"></p>
+                </div>
+              </div>
+              <span class="views" role="group" aria-label="Show the request as">
+                <button type="button" class="link-btn view-btn" data-view="json" aria-pressed="true">JSON</button>
+                <button type="button" class="link-btn view-btn" data-view="curl" aria-pressed="false">curl</button>
+                <button type="button" class="link-btn view-btn" data-view="python" aria-pressed="false">Python</button>
+              </span>
+            </div>
+            <pre class="code" id="request-json" tabindex="0" aria-labelledby="request-label"></pre>
+            <span class="note" id="request-note"></span>
+          </div>
+          <div class="actions-bar">
+            <button type="button" class="btn large" id="copy-request">Copy</button>
+            <div class="submit-unit">
+              <button type="submit" class="btn primary" id="submit-job">Submit</button>
+              <input type="password" id="api-key" name="api-key" autocomplete="off" spellcheck="false" placeholder="API key" aria-label="API key" aria-describedby="submit-note">
+            </div>
+            <span class="note" id="submit-note" aria-live="polite"></span>
+            <button type="button" class="link-btn" id="change-key" hidden>Change API key</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- 3. Status -->
+    <section class="mod s-12" id="status-panel" aria-labelledby="status-title">
+      <div class="mod-head"><span class="dot"></span><h2 id="status-title">Status</h2><span class="mod-meta" id="status-meta">GET /jobs/{id}</span></div>
+      <div class="mod-body">
+        <div class="status-grid">
+          <ol class="stepper" aria-label="Job progress">
+            <li class="step" id="step-queued"><span class="rail"><span class="sq"></span></span><span class="name"></span><span class="when"></span><span class="sub"></span></li>
+            <li class="step" id="step-running"><span class="rail"><span class="sq"></span></span><span class="name"></span><span class="when"></span><span class="sub"></span></li>
+            <li class="step" id="step-end"><span class="rail"><span class="sq"></span></span><span class="name"></span><span class="when"></span><span class="sub"></span></li>
+          </ol>
+          <div class="total"><div class="big" id="status-elapsed">–</div><div class="total-label" id="status-elapsed-label" aria-live="polite"></div></div>
+        </div>
+        <p class="note" id="status-hint">Submit a circuit and this panel follows the job, checking about once a second.</p>
+        <p class="poll-note" id="poll-note" role="status" hidden></p>
+      </div>
+    </section>
+
+    <!-- 4. Result -->
+    <section class="mod s-12" id="result-panel" aria-labelledby="result-title">
+      <div class="mod-head"><span class="dot"></span><h2 id="result-title">Result</h2><span class="mod-meta" id="result-meta">counts</span></div>
+      <div class="mod-body">
+        <div id="result-rest">
+          <p class="note">Nothing yet. When a job is done its measurement counts appear here as a chart and a table, with the run's shots, backend and job reference, the raw JSON, and buttons to copy it or download it as JSON or CSV. When a job fails, or the service refuses the request, its error code and what it means appear here instead.</p>
+        </div>
+        <div class="result-grid">
+          <div class="result-main">
+            <div id="result-done" hidden>
+              <div class="sub-head">Run</div>
+              <dl class="kv">
+                <dt>Shots</dt><dd class="num" id="result-shots"></dd>
+                <dt>Backend</dt><dd class="mono" id="result-backend"></dd>
+                <dt>Job ref</dt><dd class="mono" id="result-job-ref"></dd>
+                <dt>Outcomes</dt><dd class="num" id="result-outcomes"></dd>
+              </dl>
+              <div class="sub-head">Counts<span class="info"><button type="button" class="info-btn" aria-expanded="false" aria-controls="result-howto-pop" aria-label="How to read counts">i</button><span class="popover" id="result-howto-pop" hidden><span class="pop-title">How to read counts</span><span id="result-howto"></span></span></span></div>
+              <div class="chart" id="result-chart" role="img" aria-label="Bar chart of counts per outcome"></div>
+              <div class="table-box"><table>
+                <thead><tr><th scope="col">Outcome</th><th scope="col" class="n">Count</th><th scope="col" class="n">Percent</th></tr></thead>
+                <tbody id="result-table"></tbody>
+              </table></div>
+              <p class="note" id="result-table-note" hidden></p>
+              <p class="note" id="result-expected" hidden></p>
+            </div>
+            <div id="result-failed" hidden>
+              <div class="err-code"><span class="chip warn as-is" id="error-chip"></span><span class="note" id="error-where"></span></div>
+              <p id="error-message"></p>
+              <p class="note" id="error-meaning"></p>
+            </div>
+          </div>
+          <div class="result-side" id="result-raw" hidden>
+            <div class="sub-head">Raw JSON</div>
+            <pre class="code" id="result-json" tabindex="0" aria-label="Raw JSON of the job"></pre>
+            <div class="row">
+              <button type="button" class="btn" id="copy-json">Copy JSON</button>
+              <button type="button" class="btn" id="download-json">Download JSON</button>
+              <button type="button" class="btn" id="download-csv">Download CSV</button>
+              <span class="live" id="copy-note" aria-live="polite"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="view-docs" class="doc-view" role="tabpanel" aria-labelledby="tab-docs" hidden>
+    <article class="doc" id="docs" aria-labelledby="docs-title">
+      <h2 id="docs-title">Documentation</h2>
+      <nav class="doc-toc" aria-label="On this page">
+        <a href="#doc-what">What it is</a>
+        <a href="#doc-run">Run a circuit</a>
+        <a href="#doc-request">The request</a>
+        <a href="#doc-result">The result</a>
+        <a href="#doc-circuit">What a circuit may contain</a>
+        <a href="#doc-limits">Limits</a>
+        <a href="#doc-backends">Backends</a>
+        <a href="#doc-errors">Errors</a>
+      </nav>
+
+      <section class="doc-sec" aria-labelledby="doc-what">
+        <h3 id="doc-what">What it is</h3>
+        <p>Send one quantum circuit as OpenQASM text. It runs on a simulated IBM device today, and on IBM quantum hardware from the Alpha at the end of 2026. Either way you get back how many times each measured outcome occurred.</p>
+        <p>You need only an API key for this service. You do not need an IBM account.</p>
+      </section>
+
+      <section class="doc-sec" aria-labelledby="doc-run">
+        <h3 id="doc-run">Run a circuit in three steps</h3>
+        <ol>
+          <li><b>Export</b> your circuit from Qiskit as text: <code>qasm3.dumps(circuit)</code> or <code>qasm2.dumps(circuit)</code>.</li>
+          <li><b>Submit</b> it with <code>POST /jobs</code>, sending your key in the <code>X-API-Key</code> header. The answer holds the job's <code>id</code>.</li>
+          <li><b>Read the result</b> with <code>GET /jobs/{id}</code>, about once a second, until its <code>state</code> is <code>done</code> or <code>failed</code>.</li>
+        </ol>
+        <p>Both examples run a Bell pair against this service as they stand. Put your key in an environment variable first: <code>export API_KEY=&lt;your key&gt;</code>.</p>
+        <div class="ex">
+          <div class="ex-bar">
+            <div class="chip-tabs" id="ex-tabs" role="tablist" aria-label="Example">
+              <button type="button" role="tab" id="ex-tab-curl" aria-controls="ex-curl" aria-selected="true">curl</button>
+              <button type="button" role="tab" id="ex-tab-python" aria-controls="ex-python" aria-selected="false" tabindex="-1">Python</button>
+            </div>
+            <button type="button" class="btn" id="copy-example">Copy</button>
+          </div>
+          <div id="ex-curl" role="tabpanel" aria-labelledby="ex-tab-curl">
+            <pre class="code" id="doc-curl" tabindex="0" aria-label="Submitting with curl"></pre>
+          </div>
+          <div id="ex-python" role="tabpanel" aria-labelledby="ex-tab-python" hidden>
+            <p class="doc-label">Python 3, standard library only</p>
+            <pre class="code" id="doc-python" tabindex="0" aria-label="Submitting from Python"></pre>
+          </div>
+        </div>
+      </section>
+
+      <section class="doc-sec" aria-labelledby="doc-request">
+        <h3 id="doc-request">The request</h3>
+        <p>The body of <code>POST /jobs</code> is one JSON object with these fields:</p>
+        <ul>
+          <li><code>format</code>: <code>"openqasm2"</code> or <code>"openqasm3"</code>, matching the program's <code>OPENQASM</code> header.</li>
+          <li><code>program</code>: the whole OpenQASM text of one circuit.</li>
+          <li><code>shots</code>: how many times the circuit runs.</li>
+          <li><code>backend</code>: optional; the device to run on. Leave it out for the default.</li>
+        </ul>
+        <p>The service answers <code>202</code> with <code>{"id": "…", "state": "queued"}</code>. A request that breaks the rules gets <code>400</code> and no job is created; a missing or wrong key gets <code>401</code>.</p>
+      </section>
+
+      <section class="doc-sec" aria-labelledby="doc-result">
+        <h3 id="doc-result">The result</h3>
+        <p><code>GET /jobs/{id}</code> returns the job. Its <code>state</code> moves from <code>queued</code> to <code>running</code>, then to <code>done</code>, with a <code>result</code>, or <code>failed</code>, with an <code>error</code>. A result has four fields:</p>
+        <ul>
+          <li><code>counts</code>: each measured outcome and how many shots gave it.</li>
+          <li><code>shots</code>: the shots that ran.</li>
+          <li><code>backend</code>: the device that ran the circuit.</li>
+          <li><code>job_ref</code>: the device provider's own id for the run.</li>
+        </ul>
+        <pre class="code" id="doc-done" tabindex="0" aria-label="A done job"></pre>
+        <p>How to read <code>counts</code>: each key is one outcome, with one character per classical bit. The rightmost character is bit 0 of the first classical register; with several registers, the last one is leftmost. The values add up to <code>shots</code>. Outcomes the circuit should never produce, such as <code>01</code> and <code>10</code> for a Bell pair, come from the device's noise.</p>
+      </section>
+
+      <section class="doc-sec" aria-labelledby="doc-circuit">
+        <h3 id="doc-circuit">What a circuit may contain</h3>
+        <p>One fully bound circuit, in OpenQASM 2 or OpenQASM 3, using:</p>
+        <ul>
+          <li>The standard gates of <code>qelib1.inc</code> or <code>stdgates.inc</code>, and the extra gate names Qiskit's <code>qasm2.dumps</code> writes, such as <code>sx</code>, <code>swap</code> and <code>rzz</code>.</li>
+          <li>Your own <code>gate</code> definitions.</li>
+          <li><code>measure</code>, <code>reset</code> and <code>barrier</code>, including measurement in the middle of a circuit.</li>
+          <li>In OpenQASM 2, <code>if (creg == n)</code>; in OpenQASM 3, one level of <code>if</code> / <code>else</code>.</li>
+        </ul>
+        <p>It may not contain, and fails as <code>unsupported_program</code> if it does:</p>
+        <ul>
+          <li>Loops (<code>for</code>, <code>while</code>) or <code>switch</code>, or control flow nested inside control flow, including <code>else if</code>.</li>
+          <li><code>delay</code>, <code>duration</code> or <code>stretch</code>; calibration blocks (<code>defcal</code>, <code>cal</code>); subroutines (<code>def</code>).</li>
+          <li>Unbound parameters (<code>input</code>).</li>
+          <li>No measurement at all, a classical bit outside a register (a bare <code>bit c;</code>), or a classical register named <code>keys</code>, <code>values</code>, <code>items</code>, <code>shape</code>, <code>ndim</code> or <code>size</code>.</li>
+        </ul>
+      </section>
+
+      <section class="doc-sec" aria-labelledby="doc-limits">
+        <h3 id="doc-limits">Limits</h3>
+        <div class="table-box"><table>
+          <thead><tr><th scope="col">What</th><th scope="col">Limit</th></tr></thead>
+          <tbody id="doc-limit-rows"></tbody>
+        </table></div>
+        <p class="note" id="doc-limits-note"></p>
+      </section>
+
+      <section class="doc-sec" aria-labelledby="doc-backends">
+        <h3 id="doc-backends">Backends</h3>
+        <p>A request names a backend, or leaves <code>backend</code> out to run on the default<span id="doc-default"></span>. There are two kinds:</p>
+        <ul>
+          <li><b>Simulated devices</b>, named <code>fake_*</code> after a real IBM device, such as <code>fake_torino</code>. Each simulates that device with its noise model, so results look like hardware results.</li>
+          <li><b>IBM quantum hardware</b>, such as <code>ibm_torino</code>, from the Alpha at the end of 2026. A hardware job waits in the device's queue before it runs, so it can take minutes or longer.</li>
+        </ul>
+        <p><code>GET /info</code> lists the backend names this service accepts and its default.</p>
+      </section>
+
+      <section class="doc-sec" aria-labelledby="doc-errors">
+        <h3 id="doc-errors">Errors</h3>
+        <p>An error is <code>{"code": "…", "message": "…"}</code>, in the body of a <code>400</code>, <code>401</code> or <code>404</code> answer, or in a failed job's <code>error</code>.</p>
+        <div class="table-box"><table>
+          <thead><tr><th scope="col">Code</th><th scope="col">Meaning</th></tr></thead>
+          <tbody id="doc-error-table"></tbody>
+        </table></div>
+      </section>
+    </article>
+  </div>
+
+  <div id="view-roadmap" class="roadmap" role="tabpanel" aria-labelledby="tab-roadmap" hidden>
+    <div class="lead a-plain">
+      <h2>Circuits run through this service today on simulated IBM devices. IBM quantum hardware comes with the Alpha, and the service is live on the Quip network by the end of January 2027 with the Beta.</h2>
+      <p>This demo is the Alpha in progress. The Beta, Prod and Future Enhancements are planned stages; their scope and dates may change.</p>
+    </div>
+
+    <nav class="tabs" role="tablist" aria-label="Stages">
+      <button type="button" class="tab t-v0" role="tab" id="stage-tab-v0" data-stage="v0" aria-controls="stage-v0" aria-selected="true"><b>Alpha</b><span class="pill">end of 2026</span></button>
+      <button type="button" class="tab t-v1" role="tab" id="stage-tab-v1" data-stage="v1" aria-controls="stage-v1" aria-selected="false" tabindex="-1"><b>Beta</b><span class="pill">end of Jan 2027</span></button>
+      <button type="button" class="tab t-v2" role="tab" id="stage-tab-v2" data-stage="v2" aria-controls="stage-v2" aria-selected="false" tabindex="-1"><b>Prod</b><span class="pill">end of Feb 2027</span></button>
+      <button type="button" class="tab t-v3" role="tab" id="stage-tab-v3" data-stage="v3" aria-controls="stage-v3" aria-selected="false" tabindex="-1"><b>Future Enhancements</b></button>
+    </nav>
+
+    <!-- V0 -->
+    <section class="stage a-v0" id="stage-v0" role="tabpanel" aria-labelledby="stage-tab-v0">
+      <div class="lead">
+        <h2>A client sends a circuit to Quip's endpoint, gets a job id, and polls it for the counts.</h2>
+        <div class="meta"><span class="chip st-flight">By the end of 2026</span><span class="chip">HTTP endpoint</span><span class="chip">No chain yet</span><span class="chip">Proves the job format end to end</span><span class="chip st-done">This demo</span></div>
+      </div>
+      <!-- Job path by layer: one diagram, moved into whichever stage is shown (see the roadmap job path script). -->
+      <div class="flowbox" id="rm-flow">
+        <div class="head"><span class="dot"></span><span class="mono">Job path by layer</span><span class="mono right" id="rm-delta"></span></div>
+        <div class="lay" id="rm-lay"></div>
+      </div>
+      <div class="bento">
+        <section class="mod s-7">
+          <div class="mod-head"><span class="dot"></span><h2>What gets built</h2></div>
+          <div class="mod-body"><dl class="rows">
+            <dt>Job standard</dt><dd>The circuit job request and result, written once: the endpoint uses it now, and the Quip network from the Beta.</dd>
+            <dt>Compile and run</dt><dd>Each circuit is compiled for the chosen backend and run there, and the counts come back per outcome.</dd>
+            <dt>IBM connection</dt><dd>IBM quantum hardware, and simulated <code>fake_*</code> devices that carry a real IBM device's noise model.</dd>
+            <dt>Endpoint</dt><dd>Submit a circuit job over HTTP, get a job id, and read the job's status and result by that id.</dd>
+            <dt>Access</dt><dd>Each client gets its own API key for the service.</dd>
+          </dl></div>
+        </section>
+        <section class="mod s-5">
+          <div class="mod-head"><span class="dot"></span><h2>Included &amp; excluded</h2></div>
+          <div class="mod-body">
+            <h3 class="sub-head">Included</h3>
+            <ul>
+              <li>The client submits one circuit as OpenQASM 2 or OpenQASM 3 text, with a shot count and, optionally, a backend.</li>
+              <li>The service answers with a job id; the client polls it until the job is done or failed.</li>
+              <li>Jobs run on simulated IBM devices (<code>fake_*</code>) today, and on IBM quantum hardware as the Alpha completes.</li>
+              <li>The request and result bodies are the ones the Beta will carry on chain.</li>
+            </ul>
+            <h3 class="sub-head">Excluded</h3>
+            <ul>
+              <li>The Quip network and solver selection</li>
+              <li>Nodes run by solver operators</li>
+              <li>XQuad</li>
+              <li>Providers other than IBM</li>
+            </ul>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- V1 -->
+    <section class="stage a-v1" id="stage-v1" role="tabpanel" aria-labelledby="stage-tab-v1" hidden>
+      <div class="lead">
+        <h2>The same job goes through the protocol: accepted on chain, solved by an IBM solver, and returned.</h2>
+        <div class="meta"><span class="chip st-flight">By the end of January 2027</span><span class="chip">On-chain endpoint</span><span class="chip">Two ways in: the endpoint and a direct call</span><span class="chip">The Alpha job format carries over</span></div>
+      </div>
+      <div class="bento">
+        <section class="mod s-7">
+          <div class="mod-head"><span class="dot"></span><h2>What gets built</h2></div>
+          <div class="mod-body"><dl class="rows">
+            <dt>Client entry</dt><dd>Two paths, both supported. The Alpha endpoint stays as a forwarder, so an existing client changes nothing; or a client signs the chain call itself.</dd>
+            <dt>Chain entry</dt><dd>Circuit jobs on the Quip network beside Ising jobs: proposed, checked against the job standard and held as open jobs.</dd>
+            <dt>Chain result</dt><dd>Counts recorded on the network, a rule for choosing the winning result, and delivery to the client.</dd>
+            <dt>Solver filter</dt><dd>Each circuit job names which solvers may answer it, such as IBM solvers, so only they take it.</dd>
+            <dt>Nodes</dt><dd>A node picks up the circuit jobs its solver may answer and submits the counts to the network.</dd>
+            <dt>Solver</dt><dd>The Alpha's compile-and-run step, now run by solver operators on their own nodes.</dd>
+            <dt>Solver operators</dt><dd>An operator chooses IBM as a solver, connects an IBM account and registers as an IBM solver.</dd>
+          </dl></div>
+        </section>
+        <section class="mod s-5">
+          <div class="mod-head"><span class="dot"></span><h2>Included &amp; excluded</h2></div>
+          <div class="mod-body">
+            <h3 class="sub-head">Included</h3>
+            <ol>
+              <li>The protocol accepts a job through an OpenQASM-based entry point.</li>
+              <li>That OpenQASM payload reaches the open orders.</li>
+              <li>Solvers of the new type take the job, and no other solver does.</li>
+              <li>They solve it and submit the result to the chain.</li>
+              <li>The result is returned to the client.</li>
+            </ol>
+            <h3 class="sub-head">Excluded</h3>
+            <ul>
+              <li>Other operators running IBM solvers</li>
+              <li>Proof that a solver really used the hardware it claims</li>
+              <li>XQuad submission</li>
+              <li>Simulated answers from other nodes</li>
+            </ul>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- V2 -->
+    <section class="stage a-v2" id="stage-v2" role="tabpanel" aria-labelledby="stage-tab-v2" hidden>
+      <div class="lead">
+        <h2>XQuad learns circuit jobs and routes each program to the right job type.</h2>
+        <div class="meta"><span class="chip st-flight">By the end of February 2027</span><span class="chip">An XQuad layer on top of the Beta stack</span><span class="chip">Builds on the Beta</span></div>
+      </div>
+      <div class="bento">
+        <section class="mod s-7">
+          <div class="mod-head"><span class="dot"></span><h2>What gets built</h2></div>
+          <div class="mod-body"><dl class="rows">
+            <dt>Circuit model</dt><dd>How a circuit is written or imported in an XQuad program.</dd>
+            <dt>Job routing</dt><dd>XQuad sends a circuit job to the Quip network as a circuit job, keeps Ising jobs on the existing path, and decodes the counts into the program's result.</dd>
+            <dt>Run locally</dt><dd>An XQuad program can run a circuit without the Quip network.</dd>
+            <dt>Endpoint</dt><dd>Retired once clients use XQuad or call the Quip network directly.</dd>
+          </dl></div>
+        </section>
+        <section class="mod s-5">
+          <div class="mod-head"><span class="dot"></span><h2>Included &amp; excluded</h2></div>
+          <div class="mod-body">
+            <h3 class="sub-head">Included</h3>
+            <ul>
+              <li>An XQuad program with a circuit job is solved on IBM hardware through the Quip network.</li>
+              <li>An Ising program still takes the existing path, with no change for the user.</li>
+            </ul>
+            <h3 class="sub-head">Why it waits</h3>
+            <p>Doing XQuad first would need a stand-in format inside XQuad just to carry circuits. Settling the format on the solver and chain first means XQuad adopts a standard that already works.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- V3 -->
+    <section class="stage a-v3" id="stage-v3" role="tabpanel" aria-labelledby="stage-tab-v3" hidden>
+      <div class="lead">
+        <h2>More backends behind the same job type.</h2>
+        <div class="meta"><span class="chip">No date yet</span><span class="chip">Same stack, new modules beside the path</span><span class="chip">Unordered</span><span class="chip">Each item is independent</span></div>
+      </div>
+      <div class="bento">
+        <section class="mod s-12">
+          <div class="mod-head"><span class="dot"></span><h2>What gets built</h2></div>
+          <div class="mod-body"><dl class="rows">
+            <dt>Simulated answers</dt><dd>Nodes without hardware answer circuit jobs on a simulated device, and a client can choose a simulated answer or one from hardware.</dd>
+            <dt>IonQ</dt><dd>A second provider, for IonQ hardware or its cloud simulator.</dd>
+            <dt>All of it in XQuad</dt><dd>An XQuad program names the provider, so simulated devices and IonQ are there too.</dd>
+            <dt>QAOA</dt><dd>Turn an Ising model into a circuit and run it on gate hardware.</dd>
+            <dt>Faster simulation</dt><dd>Simulated devices that run on GPUs.</dd>
+            <dt>Open to operators</dt><dd>Anyone with an IBM account runs a solver with their own IBM credentials, with a way to check that a solver holds the hardware it claims.</dd>
+          </dl></div>
+        </section>
+      </div>
+    </section>
+  </div>
+
+  <footer class="page"><span>Quip Network</span><span>Circuit job standard circuit-v0</span></footer>
+</div>
+
+<script>
+"use strict";
+
+// The service this page talks to: the origin that served it. Only
+// GET /healthz, GET /info, POST /jobs and GET /jobs/{id} are used.
+const SERVICE = window.location.origin;
+const KEY_STORAGE = "quip-qiskit-api-key";
+const POLL_MS = 1000;
+// A request with no answer by then counts as a network error.
+const REQUEST_TIMEOUT_MS = 10000;
+const MAX_ROWS = 16;
+const MAX_TABLE_ROWS = 1000;
+// The job standard's limits, shown until /info answers with the service's own.
+const DEFAULT_LIMITS = { max_program_bytes: 65536, max_shots: 100000, max_clbits: 256, max_fake_qubits: 16, max_operations: 10000 };
+const limits = () => (state.info ? state.info.limits : DEFAULT_LIMITS);
+
+// The Bell pair the Documentation examples send: the preset's program
+// without its comments.
+const DOC_BELL = 'OPENQASM 3.0;\ninclude "stdgates.inc";\nqubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\nc = measure q;\n';
+
+const EXAMPLES = {
+  bell: {
+    label: "Bell Pair: Two Entangled Qubits",
+    phrase: "Bell pair",
+    program: "// Bell pair: two entangled qubits. Expect 00 and 11, about half each; 01 and 10 are device noise.\nOPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[2] q;\nbit[2] c;\n// prepare: put q[0] in an equal superposition\nh q[0];\n// entangle: q[1] copies q[0]\ncx q[0], q[1];\n// measure both qubits\nc = measure q;\n",
+    expected: ["00", "11"],
+  },
+  ghz: {
+    label: "GHZ State: Three Entangled Qubits",
+    phrase: "3-qubit GHZ state",
+    program: "// GHZ state: three qubits entangled at once. Expect 000 and 111, about half each.\nOPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[3] q;\nbit[3] c;\n// prepare: put q[0] in an equal superposition\nh q[0];\n// entangle: pass q[0]'s state down the chain\ncx q[0], q[1];\ncx q[1], q[2];\n// measure all three qubits\nc = measure q;\n",
+    expected: ["000", "111"],
+  },
+  bv: {
+    label: "Bernstein-Vazirani: Find 1011",
+    phrase: "Bernstein-Vazirani, hidden string 1011",
+    program: "// Bernstein-Vazirani: one query recovers a hidden 4-bit string. Expect 1011 on almost every shot.\nOPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[5] q;\nbit[4] c;\n// prepare: q[4] is the ancilla, put in |-> so the oracle kicks back a phase\nx q[4];\nh q[4];\n// prepare: the four input qubits in an equal superposition\nh q[0];\nh q[1];\nh q[2];\nh q[3];\n// oracle for the hidden string 1011: one cx into the ancilla for each 1 bit (bits 0, 1 and 3)\ncx q[0], q[4];\ncx q[1], q[4];\ncx q[3], q[4];\n// undo the superposition: the inputs now hold the hidden string\nh q[0];\nh q[1];\nh q[2];\nh q[3];\n// measure the inputs; bit 0 is the rightmost character of the outcome\nc[0] = measure q[0];\nc[1] = measure q[1];\nc[2] = measure q[2];\nc[3] = measure q[3];\n",
+    expected: ["1011"],
+  },
+  grover: {
+    label: "Grover Search: Find 10",
+    phrase: "2-qubit Grover search for 10",
+    program: "// Grover search on two qubits: one iteration finds the marked state. Expect 10 on almost every shot.\nOPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[2] q;\nbit[2] c;\n// prepare: all four states with equal amplitude\nh q[0];\nh q[1];\n// oracle: flip the phase of 10 (q[1] = 1, q[0] = 0)\nx q[0];\ncz q[0], q[1];\nx q[0];\n// diffuser: reflect every amplitude about the mean\nh q[0];\nh q[1];\nx q[0];\nx q[1];\ncz q[0], q[1];\nx q[0];\nx q[1];\nh q[0];\nh q[1];\n// measure both qubits\nc = measure q;\n",
+    expected: ["10"],
+  },
+  loop: {
+    label: "Refused Example: A For Loop",
+    program: "// Refused example: the service accepts no loops, so it fails this job as unsupported_program.\nOPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[2] q;\nbit[2] c;\n// prepare: put q[0] in an equal superposition\nh q[0];\n// refused: this for loop; unroll it by hand and the circuit runs\nfor uint i in [0:1] {\n  cx q[0], q[1];\n}\n// measure both qubits\nc = measure q;\n",
+    expected: null,
+  },
+};
+
+// From the error table of the circuit job standard, plus the service's
+// own HTTP codes.
+const ERROR_MEANINGS = {
+  malformed: "The request breaks a rule of the job format: a missing or unknown key, a wrong type, shots or sizes out of bounds, or a program header that is missing or disagrees with format.",
+  unsupported_program: "The program does not parse, uses a refused feature (loops, nested control flow, delays, subroutines, unbound inputs), measures nothing, has a classical bit outside a register or a classical register with a reserved name, or cannot be transpiled for the backend.",
+  too_large: "The circuit has more qubits than the backend allows, or more classical bits or operations than the limits allow.",
+  backend_unknown: "The named backend does not exist.",
+  backend_unavailable: "The named IBM device cannot be reached from this service right now.",
+  provider_failed: "The provider accepted the job, then it failed or was cancelled on the provider's side.",
+  timeout: "The job ran past the service's time limit and the service stopped it.",
+  internal: "Something else went wrong inside the service.",
+  unauthorized: "The API key is missing or wrong.",
+  not_found: "The service has no job with this id.",
+};
+
+// Where each error code appears, for the Documentation panel.
+const ERROR_WHERE = {
+  malformed: "At submit: HTTP 400, and no job is created.",
+  unauthorized: "Any API call without the right X-API-Key: HTTP 401.",
+  not_found: "GET /jobs/{id} for an id the service does not have: HTTP 404.",
+};
+
+const $ = (id) => document.getElementById(id);
+
+// Build DOM nodes; text always goes in through textContent.
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(attrs || {})) {
+    if (name === "class") node.className = value;
+    else if (name === "text") node.textContent = value;
+    else node.setAttribute(name, value);
+  }
+  for (const child of children) {
+    if (child == null) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+// Pretty JSON as DOM nodes, coloured by token. A string that holds line
+// breaks is shown one line per row after each \n escape; that layout is for
+// reading only, and what is sent or copied is plain JSON.stringify output.
+// With fold, a multi-line string shows only its first line until unfolded.
+function jsonNodes(value, fold) {
+  const out = [];
+  const tok = (cls, text) => out.push(el("span", { class: cls, text }));
+  const write = (v, ind) => {
+    const pad = ind + "  ";
+    if (v === null || typeof v === "boolean") tok("j-lit", String(v));
+    else if (typeof v === "number") tok("j-num", String(v));
+    else if (typeof v === "string") {
+      const lines = v.split(/(?<=\n)/).map((line) => JSON.stringify(line).slice(1, -1));
+      if (fold && lines.length > 1) {
+        out.push(el("button", {
+          type: "button", class: "fold-btn", "aria-expanded": String(fold.open),
+          "aria-label": fold.open ? "Fold the program" : "Unfold the program", text: fold.open ? "▾" : "▸",
+        }));
+        if (!fold.open) {
+          tok("j-str", `"${lines[0]}…"`);
+          tok("j-fold", ` ${fmt(lines.length)} lines`);
+          return;
+        }
+      }
+      tok("j-str", `"${lines.join("\n" + pad + " ")}"`);
+    } else if (Array.isArray(v)) {
+      if (!v.length) { out.push("[]"); return; }
+      out.push("[\n");
+      v.forEach((item, i) => { out.push(pad); write(item, pad); out.push(i < v.length - 1 ? ",\n" : "\n"); });
+      out.push(ind + "]");
+    } else {
+      const keys = Object.keys(v);
+      if (!keys.length) { out.push("{}"); return; }
+      out.push("{\n");
+      keys.forEach((key, i) => {
+        out.push(pad);
+        tok("j-key", JSON.stringify(key));
+        out.push(": ");
+        write(v[key], pad);
+        out.push(i < keys.length - 1 ? ",\n" : "\n");
+      });
+      out.push(ind + "}");
+    }
+  };
+  write(value, "");
+  return out;
+}
+
+const nf = new Intl.NumberFormat("en-US");
+const fmt = (n) => nf.format(n);
+const clock = (date) => date.toLocaleTimeString("en-GB", { hour12: false });
+const utf8Bytes = (text) => new TextEncoder().encode(text).length;
+
+// ---- state ------------------------------------------------------------
+
+const state = {
+  key: "",
+  keyState: "none", // none | checking | ok | wrong | unreachable
+  info: null,
+  example: null,
+  job: null, // { id, backend, startedAt, seen: [], settled, view, timer }
+  submitting: false,
+  requestView: "json", // json | curl | python
+  programOpen: false, // the program in the request box is unfolded
+  backends: null, // { sim: [...], real: [...] } from /info
+  backendClass: null, // "sim" | "real"
+  refused: null, // { status, at } when the last submit was refused
+  changing: false, // the key field is open over a working key
+  keyless: false, // /info said "auth": "none": no key field, no key sent
+};
+
+// ---- the service ------------------------------------------------------
+
+class NetworkError extends Error {}
+
+// The service compares the header's bytes with the key's UTF-8 bytes;
+// fetch sends header characters as Latin-1, so spell the UTF-8 bytes that way.
+function keyHeader(key) {
+  let out = "";
+  for (const byte of new TextEncoder().encode(key)) out += String.fromCharCode(byte);
+  return out;
+}
+
+async function api(method, path, body) {
+  const headers = {};
+  if (state.key && !state.keyless) headers["X-API-Key"] = keyHeader(state.key);
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  let response;
+  try {
+    response = await fetch(new URL(path, SERVICE), {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch (err) {
+    throw new NetworkError(err && err.message ? err.message : "network error");
+  }
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (_) {
+    data = null;
+  }
+  return { status: response.status, data };
+}
+
+// ---- header: service state and key ------------------------------------
+
+function renderServiceState(reachable) {
+  const box = $("service-state");
+  const detail = $("service-detail");
+  box.classList.toggle("up", reachable === true);
+  box.classList.toggle("down", reachable === false);
+  detail.replaceChildren();
+  if (reachable === false) {
+    $("service-text").textContent = "Offline";
+    detail.append("The service did not answer this page.");
+    return;
+  }
+  if (reachable === null) {
+    $("service-text").textContent = "Checking";
+    detail.append("Checking whether the service answers.");
+    return;
+  }
+  $("service-text").textContent = "Online";
+  detail.append("The service answers.");
+  if (state.info) {
+    detail.append(" Default backend ", el("code", { text: state.info.default_backend }), ", job standard ", el("code", { text: state.info.standard }), ".");
+  } else {
+    detail.append(" Its default backend shows here once a key works.");
+  }
+}
+
+// The key lives beside Submit: the button carries a key field until a key
+// works, and again while the user changes it.
+function renderKeyState() {
+  const ok = state.keyState === "ok";
+  $("api-key").hidden = state.keyless || (ok && !state.changing);
+  $("change-key").hidden = state.keyless || !ok || state.changing;
+  renderSubmitAvailability();
+}
+
+function changeKey() {
+  state.changing = true;
+  renderKeyState();
+  if (!$("api-key").hidden) {
+    $("api-key").focus();
+    $("api-key").select();
+  }
+}
+
+function keepKey() {
+  if (state.keyState !== "ok") return;
+  state.changing = false;
+  $("api-key").value = state.key;
+  renderKeyState();
+}
+
+// Submit checks a new key first, then sends the job if the key works.
+async function onSubmit() {
+  // The service may have dropped the key since this page asked.
+  if (!state.keyless && state.keyState !== "ok" && await probeKeyless()) {
+    submitJob();
+    return;
+  }
+  if (!$("api-key").hidden) {
+    const key = $("api-key").value;
+    if (!(state.keyState === "ok" && key === state.key)) {
+      await useKey(key);
+      if (state.keyState !== "ok") return;
+    }
+    state.changing = false;
+    renderKeyState();
+  }
+  submitJob();
+}
+
+async function checkHealth() {
+  try {
+    const { status } = await api("GET", "/healthz");
+    renderServiceState(status === 200);
+    return status === 200;
+  } catch (_) {
+    renderServiceState(false);
+    return false;
+  }
+}
+
+async function useKey(key) {
+  state.key = key;
+  try {
+    if (key) sessionStorage.setItem(KEY_STORAGE, key);
+    else sessionStorage.removeItem(KEY_STORAGE);
+  } catch (_) {
+    // Storage may be unavailable; the key still lives in memory.
+  }
+  state.info = null;
+  if (!key) {
+    state.keyState = "none";
+    renderKeyState();
+    await checkHealth();
+    return;
+  }
+  state.keyState = "checking";
+  renderKeyState();
+  try {
+    const { status, data } = await api("GET", "/info");
+    // A later "Use key" owns the display.
+    if (state.key !== key) return;
+    if (status === 200 && data) {
+      state.info = data;
+      state.keyState = "ok";
+      state.changing = false;
+      renderServiceState(true);
+      applyInfo();
+      resumePolling();
+    } else if (status === 401) {
+      state.keyState = "wrong";
+      renderServiceState(true);
+    } else {
+      state.keyState = "unreachable";
+      renderServiceState(false);
+    }
+  } catch (_) {
+    if (state.key !== key) return;
+    state.keyState = "unreachable";
+    renderServiceState(false);
+  }
+  renderKeyState();
+}
+
+// The backends /info lists, split into simulated (fake_*) and real QPUs; a
+// toggle picks the class and the dropdown shows that class only. With no
+// list from /info, a text field instead.
+const BACKEND_NOTES = {
+  sim: "Simulated devices carry a real IBM device's noise model.",
+  real: "Runs on IBM quantum hardware; the job waits in IBM's queue.",
+};
+
+// Before a key works /info cannot be read, so the list waits for it.
+function renderBackendsPending() {
+  for (const button of document.querySelectorAll("[data-backend-class]")) button.disabled = true;
+  const select = $("backend");
+  select.replaceChildren(el("option", { value: "", text: "Listed once the API key works" }));
+  select.disabled = true;
+  $("backend-note").textContent = "Leave it as is to run on the service's default backend.";
+}
+
+function renderBackends(info) {
+  const text = $("backend-text");
+  const names = Array.isArray(info.backends) ? info.backends : null;
+  $("backend-select-wrap").hidden = !names;
+  text.hidden = Boolean(names);
+  $("backend-label").htmlFor = names ? "backend" : "backend-text";
+  if (!names) {
+    text.placeholder = info.default_backend;
+    return;
+  }
+  $("backend").disabled = false;
+  state.backends = {
+    sim: names.filter((n) => n.startsWith("fake_")),
+    real: names.filter((n) => !n.startsWith("fake_")),
+  };
+  if (!state.backendClass) state.backendClass = info.default_backend.startsWith("fake_") ? "sim" : "real";
+  for (const cls of ["sim", "real"]) {
+    const button = $(cls === "sim" ? "class-sim" : "class-real");
+    const empty = !state.backends[cls].length;
+    button.disabled = empty;
+    button.title = empty ? (cls === "real" ? "This service offers no IBM hardware yet." : "This service offers no simulated device.") : "";
+  }
+  if (!state.backends[state.backendClass].length) state.backendClass = state.backendClass === "sim" ? "real" : "sim";
+  fillBackendSelect();
+}
+
+function fillBackendSelect() {
+  const select = $("backend");
+  const fallback = state.info.default_backend;
+  const names = state.backends[state.backendClass];
+  const previous = select.value;
+  // The default goes out as no backend at all, as the service expects.
+  select.replaceChildren(...names.map((name) => name === fallback
+    ? el("option", { value: "", text: `${name} (default)` })
+    : el("option", { value: name, text: name })));
+  const values = names.map((name) => (name === fallback ? "" : name));
+  select.value = values.includes(previous) ? previous : values.includes("") ? "" : values[0] || "";
+  for (const button of document.querySelectorAll("[data-backend-class]")) {
+    button.setAttribute("aria-pressed", String(button.dataset.backendClass === state.backendClass));
+  }
+  $("backend-note").textContent = BACKEND_NOTES[state.backendClass];
+}
+
+function setBackendClass(cls) {
+  if (!state.backends || state.backendClass === cls) return;
+  state.backendClass = cls;
+  fillBackendSelect();
+  renderRequest();
+}
+
+function selectedBackend() {
+  return ($("backend-text").hidden ? $("backend").value : $("backend-text").value).trim();
+}
+
+function applyInfo() {
+  const info = state.info;
+  if (!info) return;
+  renderBackends(info);
+  $("shots").max = String(info.limits.max_shots);
+  $("shots-note").textContent = `How many times the circuit runs: 1 to ${fmt(info.limits.max_shots)}.`;
+  renderReading();
+  renderRequest();
+  renderDocs();
+}
+
+// ---- 1. circuit ------------------------------------------------------
+
+// The header rule of the job standard: spaces, tabs, CR, LF, // and /* */
+// comments, then OPENQASM 2, 2.0, 3 or 3.0 and a semicolon.
+const LEADING = /(?:[ \t\r\n]+|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/)*/y;
+const HEADER = /OPENQASM[ \t]+(2|2\.0|3|3\.0)[ \t]*;/y;
+
+function headerFormat(program) {
+  LEADING.lastIndex = 0;
+  LEADING.exec(program);
+  HEADER.lastIndex = LEADING.lastIndex;
+  const match = HEADER.exec(program);
+  if (!match) return null;
+  return { format: match[1].startsWith("2") ? "openqasm2" : "openqasm3", header: match[0] };
+}
+
+const NOT_GATES = new Set([
+  "OPENQASM", "include", "qubit", "bit", "qreg", "creg", "measure", "reset", "barrier", "gate", "opaque",
+  "if", "else", "for", "while", "switch", "case", "default", "break", "continue", "def", "return",
+  "input", "output", "const", "let", "int", "uint", "float", "angle", "bool", "complex", "duration",
+  "stretch", "delay", "defcal", "cal", "defcalgrammar", "extern", "box", "pragma", "end",
+]);
+
+// A rough, regex-level reading. It does not parse OpenQASM.
+function readProgram(source) {
+  let text = source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\r\n]*/g, "");
+  const defined = [];
+  text = text.replace(/\bgate\s+([A-Za-z_]\w*)[^{]*\{[^}]*\}/g, (_, name) => {
+    defined.push(name);
+    return ";";
+  });
+  const statements = text.split(/[;{}]/).map((s) => s.trim().replace(/\s+/g, " ")).filter(Boolean);
+  const qregs = [];
+  const cregs = [];
+  const gates = new Map();
+  const others = new Map();
+  const measures = [];
+  const flags = [];
+  const flag = (message) => { if (!flags.includes(message)) flags.push(message); };
+  const bump = (map, name) => map.set(name, (map.get(name) || 0) + 1);
+
+  for (let s of statements) {
+    if (/^OPENQASM\b/.test(s) || /^include\b/.test(s)) continue;
+    let m;
+    if ((m = /^(?:output\s+)?qubit\s*(?:\[\s*(\d+)\s*\])?\s*([A-Za-z_]\w*)$/.exec(s))) { qregs.push([m[2], m[1] ? +m[1] : 1]); continue; }
+    if ((m = /^qreg\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]$/.exec(s))) { qregs.push([m[1], +m[2]]); continue; }
+    if ((m = /^(?:output\s+)?bit\s*(\[\s*(\d+)\s*\])?\s*([A-Za-z_]\w*)\s*(=.*)?$/.exec(s))) {
+      if (!m[1]) flag("Declares a bare classical bit (bit " + m[3] + "), outside a register: the service refuses that.");
+      cregs.push([m[3], m[2] ? +m[2] : 1]);
+      if (m[4] && /\bmeasure\b/.test(m[4])) measures.push([m[4].replace(/^=\s*measure\s*/, ""), m[3]]);
+      continue;
+    }
+    if ((m = /^creg\s+([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]$/.exec(s))) { cregs.push([m[1], +m[2]]); continue; }
+    if (/^(for|while)\b/.test(s)) { flag(`Uses a ${s.split(" ")[0]} loop: the service refuses loops.`); continue; }
+    if (/^switch\b/.test(s)) { flag("Uses switch: the service refuses it."); continue; }
+    if (/^def\b/.test(s)) { flag("Defines a subroutine (def): the service refuses it."); continue; }
+    if (/^input\b/.test(s)) { flag("Declares an input: unbound parameters are refused."); continue; }
+    if (/^(defcal|cal)\b/.test(s)) { flag("Uses calibration blocks: the service refuses them."); continue; }
+    if (/^else\s+if\b/.test(s)) flag("Uses else if, which nests control flow: the service refuses it.");
+    if (/\b(delay|duration|stretch)\b/.test(s)) flag("Uses delay, duration or stretch: the service refuses timing.");
+    s = s.replace(/^(?:else\s+)?(?:if\s*\([^)]*\)\s*)?/, "").replace(/^else\s*/, "");
+    if (!s) continue;
+    if ((m = /^(.+?)\s*=\s*measure\s+(.+)$/.exec(s))) { measures.push([m[2], m[1]]); continue; }
+    if ((m = /^measure\s+(.+?)\s*->\s*(.+)$/.exec(s))) { measures.push([m[1], m[2]]); continue; }
+    if ((m = /^measure\s+(.+)$/.exec(s))) { measures.push([m[1], null]); continue; }
+    if (/^reset\b/.test(s)) { bump(others, "reset"); continue; }
+    if (/^barrier\b/.test(s)) { bump(others, "barrier"); continue; }
+    m = /^(?:(?:ctrl|negctrl|inv|pow)\s*(?:\([^)]*\))?\s*@\s*)*([A-Za-z_]\w*)\s*(?:\(|\s|$)/.exec(s);
+    if (m && !NOT_GATES.has(m[1])) bump(gates, m[1]);
+  }
+  return { qregs, cregs, gates, others, measures, flags, defined };
+}
+
+const sum = (regs) => regs.reduce((total, [, size]) => total + size, 0);
+const regList = (regs) => regs.map(([name, size]) => `${name}[${size}]`).join(", ");
+
+function renderFormatLine(program) {
+  const line = $("format-line");
+  line.replaceChildren();
+  const bytes = utf8Bytes(program);
+  const head = headerFormat(program);
+  if (head) {
+    line.append(el("span", { class: "chip st-done as-is", text: head.format }), el("span", { text: "read from the header " }), el("code", { text: head.header }));
+  } else {
+    line.append(el("span", { class: "chip warn", text: "no header" }), el("span", { class: "warn-text", text: "The first statement is not OPENQASM 2 or 3, so the service will refuse this program as malformed." }));
+  }
+  const limit = limits().max_program_bytes;
+  const size = el("span", { class: "num", text: ` · ${fmt(bytes)} bytes` });
+  if (bytes > limit || bytes === 0) size.className = "num warn-text";
+  line.append(size);
+}
+
+function renderReading() {
+  const program = $("program").value;
+  $("program-clear").disabled = !program;
+  // The band opens once the header is read, refused programs included, and
+  // closes again when the box is cleared or the header goes.
+  const readable = Boolean(program.trim() && headerFormat(program));
+  $("reading").classList.toggle("open", readable);
+  if (!program.trim()) {
+    // Nothing yet: the box's placeholder says so; the format line stays empty.
+    $("format-line").replaceChildren();
+    $("reading-facts").replaceChildren();
+    $("reading-flags").replaceChildren();
+    $("circuit-meta").textContent = "empty";
+    return;
+  }
+  renderFormatLine(program);
+  const { max_program_bytes, max_fake_qubits, max_clbits } = limits();
+  if (utf8Bytes(program) > max_program_bytes) {
+    // Too long to submit; skip the reading, whose patterns slow down on large text.
+    $("reading-facts").replaceChildren();
+    renderFlags([`Longer than ${fmt(max_program_bytes)} bytes: refused as malformed.`]);
+    $("circuit-meta").textContent = "your program";
+    return;
+  }
+  const reading = readProgram(program);
+  const qubits = sum(reading.qregs);
+  const clbits = sum(reading.cregs);
+  renderFigures(reading, qubits, clbits);
+
+  const flags = [...reading.flags];
+  if (!reading.measures.length) flags.push("Measures nothing: the service refuses a circuit with no measurement.");
+  if (qubits > max_fake_qubits) flags.push(`More than ${max_fake_qubits} qubits: refused as too_large on a simulated device.`);
+  if (clbits > max_clbits) flags.push(`More than ${max_clbits} classical bits: refused as too_large.`);
+  if (utf8Bytes(program) > max_program_bytes) flags.push(`Longer than ${fmt(max_program_bytes)} bytes: refused as malformed.`);
+  renderFlags(flags);
+
+  const example = state.example && EXAMPLES[state.example];
+  const pristine = example && program === example.program;
+  $("circuit-meta").textContent = pristine ? example.label : (program.trim() ? "your program" : "empty");
+}
+
+// Each flag as a coral chip with its short reason; the whole sentence is the
+// chip's tooltip and what a screen reader reads.
+function renderFlags(flags) {
+  const items = flags.map((f) => {
+    const short = f.split(":")[0];
+    return el("li", null,
+      el("span", { class: "chip warn", title: "Likely refused. " + f, "aria-hidden": "true", text: "✕ " + short }),
+      el("span", { class: "visually-hidden", text: "Likely refused. " + f }));
+  });
+  if (items.length) items.unshift(el("li", { "aria-hidden": "true" }, el("span", { class: "pill down" }, el("span", { class: "sq" }), "Likely refused")));
+  $("reading-flags").replaceChildren(...items);
+}
+
+// Which qubits a measure statement reads: a whole register or one element.
+function measuredQubits(reading) {
+  const marked = new Map(reading.qregs.map(([name, size]) => [name, new Array(size).fill(false)]));
+  for (const [from] of reading.measures) {
+    const m = /^([A-Za-z_]\w*)\s*(?:\[\s*(\d+)\s*\])?$/.exec(from.trim());
+    if (!m || !marked.has(m[1])) continue;
+    const bits = marked.get(m[1]);
+    if (m[2] === undefined) bits.fill(true);
+    else if (+m[2] < bits.length) bits[+m[2]] = true;
+  }
+  return [...marked.values()].flat();
+}
+
+const GATE_COLOURS = ["var(--ink)", "var(--green)", "var(--yellow)", "var(--faint)", "var(--line)"];
+
+// The facts as a stack of figures: a large numeral, a small label, and a
+// graphic where one reads better than words. Every graphic has a text label.
+function renderFigures(reading, qubits, clbits) {
+  const figs = [];
+  // A figure: the numeral (and any small graphic beside it), its label under
+  // it, then a short detail whose whole text is also its tooltip.
+  const figure = (label, numeral, { graphic, detail, title, extra } = {}) => {
+    const dd = el("dd", null, el("span", { class: "fig-top" }, el("span", { class: "numeral", text: numeral }), graphic));
+    if (detail) dd.append(el("span", { class: "detail", title: detail, text: detail }));
+    if (extra) dd.append(extra);
+    const fig = el("div", { class: "fig" }, el("dt", { text: label }), dd);
+    if (title) fig.title = title;
+    figs.push(fig);
+  };
+
+  const marked = measuredQubits(reading);
+  const measuredCount = marked.filter(Boolean).length;
+  const squares = qubits && qubits <= 64
+    ? el("span", { class: "qubit-row", role: "img", "aria-label": `${fmt(measuredCount)} of ${fmt(qubits)} measured`, title: `${fmt(measuredCount)} of ${fmt(qubits)} measured (filled)` },
+      ...marked.map((on) => el("i", { class: on ? "on" : "" })))
+    : null;
+  figure("Qubits", fmt(qubits), { graphic: squares, detail: qubits ? regList(reading.qregs) : "none declared" });
+
+  // The outcome length is the classical bit count, so it folds in here.
+  const outcome = clbits ? `Outcomes: each a string of ${fmt(clbits)} ${clbits === 1 ? "character" : "characters"}, one per classical bit` : null;
+  figure("Classical bits", fmt(clbits), {
+    detail: clbits ? regList(reading.cregs) : "none declared",
+    title: outcome,
+    extra: outcome ? el("span", { class: "visually-hidden", text: outcome }) : null,
+  });
+
+  const gateNames = [...reading.gates.entries()];
+  const totalGates = gateNames.reduce((t, [, n]) => t + n, 0);
+  figure("Gates", fmt(totalGates), gateNames.length ? {} : { detail: "none found" });
+  figure("Measures", fmt(reading.measures.length), { detail: reading.measures.length
+    ? reading.measures.map(([from, to]) => (to ? `${from} → ${to}` : from)).join("; ")
+    : "nothing" });
+
+  if (gateNames.length) {
+    const colour = (i) => GATE_COLOURS[i % GATE_COLOURS.length];
+    const bar = el("span", { class: "gate-bar", "aria-hidden": "true" },
+      ...gateNames.map(([name, n], i) => el("i", { title: `${name} ×${n}`, style: `flex: ${n} 1 0; background: ${colour(i)}` })));
+    const key = el("span", { class: "gate-key" }, ...gateNames.map(([name, n], i) =>
+      el("span", null, el("i", { "aria-hidden": "true", style: `background: ${colour(i)}` }), `${name} ×${n}`)));
+    figs.push(el("div", { class: "fig wide" }, el("dt", { class: "visually-hidden", text: "Gate mix" }), el("dd", null, bar, key)));
+  }
+  if (reading.others.size) {
+    const total = [...reading.others.values()].reduce((t, n) => t + n, 0);
+    figure("Also", fmt(total), { detail: [...reading.others.entries()].map(([name, n]) => `${name} ×${n}`).join(", ") });
+  }
+  $("reading-facts").replaceChildren(...figs);
+}
+
+// The preset list rests on "Choose preset", so it opens straight to the list
+// every time; the chosen preset's name shows beside it in the strip.
+function loadExample(name) {
+  $("preset").value = "";
+  if (!EXAMPLES[name]) return;
+  state.example = name;
+  $("program").value = EXAMPLES[name].program;
+  $("program-file").value = "";
+  showSourceName(EXAMPLES[name].label);
+  onProgramChange();
+}
+
+// The chosen file or preset name, in the strip; a long one is cut short, so
+// the whole name is its tooltip.
+function showSourceName(name) {
+  $("file-name").textContent = name;
+  $("file-name").title = name;
+}
+
+function clearProgram() {
+  state.example = null;
+  $("program").value = "";
+  $("program-file").value = "";
+  showSourceName("");
+  onProgramChange();
+  $("program").focus();
+}
+
+function onProgramChange() {
+  sizeProgram();
+  renderReading();
+  renderRequest();
+}
+
+// The box fits its program: five rows when empty, a line taller per line of
+// program up to PROGRAM_MAX_ROWS, then it scrolls inside.
+const PROGRAM_MAX_ROWS = 24;
+function sizeProgram() {
+  const box = $("program");
+  const style = getComputedStyle(box);
+  const line = parseFloat(style.lineHeight);
+  const pad = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  box.style.height = "auto";
+  const scrollbar = box.offsetHeight - box.clientHeight;
+  const max = line * PROGRAM_MAX_ROWS + pad + scrollbar;
+  const height = Math.min(max, Math.max(line * 5 + pad, box.scrollHeight) + scrollbar);
+  box.style.height = `${Math.ceil(height)}px`;
+  box.style.overflowY = height >= max ? "auto" : "hidden";
+}
+
+async function loadFile(file) {
+  if (!file) return;
+  try {
+    const text = await file.text();
+    showSourceName(file.name);
+    state.example = null;
+    $("program").value = text;
+    onProgramChange();
+  } catch (_) {
+    $("format-line").replaceChildren(el("span", { class: "warn-text", text: "The file could not be read." }));
+  }
+}
+
+// ---- 2. submit -------------------------------------------------------
+
+function requestBody() {
+  const program = $("program").value;
+  const head = headerFormat(program);
+  const shotsText = $("shots").value.trim();
+  const body = {
+    // With no header there is no right format; the service refuses either.
+    format: head ? head.format : "openqasm3",
+    program,
+    shots: shotsText === "" ? null : Number(shotsText),
+  };
+  const backend = selectedBackend();
+  if (backend) body.backend = backend;
+  return body;
+}
+
+// The same request as plain JSON, a curl command or a Python script. The
+// curl and Python forms run as they stand against this service, with the
+// key read from API_KEY so it never appears on the page.
+function requestText(view, body, poll) {
+  const url = new URL("/jobs", SERVICE).href;
+  if (view === "curl") {
+    return [
+      `curl -sS -X POST '${url}' \\`,
+      `  -H 'Content-Type: application/json' \\`,
+      `  -H "X-API-Key: $API_KEY" \\`,
+      `  --data-binary @- <<'JSON'`,
+      JSON.stringify(body, null, 2),
+      "JSON",
+      "",
+      ...(poll ? [
+        '# The answer is {"id": "<id>", "state": "queued"}. Put that id in place of <id>',
+        '# and repeat this, about once a second, until "state" is "done" or "failed":',
+        `curl -sS -H "X-API-Key: $API_KEY" '${new URL("/jobs/", SERVICE).href}<id>'`,
+      ] : [
+        "# then check the job with the id it returns:",
+        `# curl -sS -H "X-API-Key: $API_KEY" '${new URL("/jobs/", SERVICE).href}<id>'`,
+      ]),
+    ].join("\n");
+  }
+  if (view === "python") {
+    const literal = JSON.stringify(body, null, 4).replace(/: null(,?)$/gm, ": None$1");
+    const send = [
+      "request = urllib.request.Request(",
+      `    ${JSON.stringify(url)},`,
+      "    data=json.dumps(body).encode(),",
+      '    headers={"Content-Type": "application/json", "X-API-Key": os.environ["API_KEY"]},',
+      '    method="POST",',
+      ")",
+    ];
+    if (!poll) {
+      return [
+        "import json, os, urllib.request", "", `body = ${literal}`, "", ...send,
+        "with urllib.request.urlopen(request) as response:",
+        "    print(json.load(response))",
+      ].join("\n");
+    }
+    return [
+      "import json, os, time, urllib.request", "", `body = ${literal}`, "", ...send,
+      "with urllib.request.urlopen(request) as response:",
+      '    job = json.load(response)  # 202: {"id": ..., "state": "queued"}',
+      "",
+      'while job["state"] in ("queued", "running"):',
+      "    time.sleep(1)",
+      "    request = urllib.request.Request(",
+      `        ${JSON.stringify(new URL("/jobs/", SERVICE).href)} + job["id"],`,
+      '        headers={"X-API-Key": os.environ["API_KEY"]},',
+      "    )",
+      "    with urllib.request.urlopen(request) as response:",
+      "        job = json.load(response)",
+      "",
+      'print(job["result"] if job["state"] == "done" else job["error"])',
+    ].join("\n");
+  }
+  return JSON.stringify(body, null, 2);
+}
+
+function renderRequest() {
+  const body = requestBody();
+  const view = state.requestView;
+  const box = $("request-json");
+  if (view === "json") box.replaceChildren(...jsonNodes(body, { open: state.programOpen }));
+  else box.textContent = requestText(view, body);
+  for (const button of document.querySelectorAll(".view-btn")) {
+    button.setAttribute("aria-pressed", String(button.dataset.view === view));
+  }
+  renderRequestDoc(view);
+  renderSubmitAvailability();
+}
+
+// The request's fields, field by field: the Submit panel's popover and the
+// Documentation panel both show these rows.
+function requestFieldRows() {
+  const code = (text) => el("code", { text });
+  const { max_program_bytes, max_shots } = limits();
+  const fallback = state.info ? state.info.default_backend : "the service's default";
+  const rows = [];
+  const field = (name, ...text) => rows.push(el("dt", null, code(name)), el("dd", null, ...text));
+  field("format", code("openqasm2"), " or ", code("openqasm3"), ". It must agree with the program's ", code("OPENQASM"), " header; this page reads it from there.");
+  field("program", `The whole OpenQASM text, at most ${fmt(max_program_bytes)} bytes. It must measure at least once, into classical registers rather than bare bits.`);
+  field("shots", `How many times the circuit runs, 1 to ${fmt(max_shots)}. The counts in the result add up to it.`);
+  field("backend", "Optional. Leave it out to run on ", code(fallback), "; a ", code("fake_*"), " name is a simulated device, any other name is IBM quantum hardware.");
+  return rows;
+}
+
+function renderRequestDoc(view) {
+  const code = (text) => el("code", { text });
+  const notes = {
+    json: ["The body this page sends as ", code("POST /jobs"), " when you press Submit."],
+    curl: state.keyless
+      ? ["Runs from a shell against this service."]
+      : ["Runs from a shell against this service. First ", code("export API_KEY=…"), " with your key."],
+    python: state.keyless
+      ? ["Needs Python 3 and nothing else."]
+      : ["Needs Python 3 and nothing else. Set ", code("API_KEY"), " to your key, then run it."],
+  };
+  $("request-note").replaceChildren(...notes[view]);
+
+  $("request-fields").replaceChildren(...requestFieldRows());
+
+  $("request-reply").replaceChildren(
+    "The service answers ", code("202"), " with the job's ", code("id"), " and ", code("state"), " ", code("queued"),
+    ". Check it with ", code("GET /jobs/{id}"), " until ", code("state"), " is ", code("done"), ", with the counts in ", code("result"),
+    ", or ", code("failed"), ", with a code in ", code("error"), ". A request that breaks these rules gets ", code("400"),
+    " and an error code", ...(state.keyless ? [] : ["; a missing or wrong key gets ", code("401")]), ". The Status and Result panels below do this for you.",
+  );
+}
+
+async function copyRequest() {
+  const button = $("copy-request");
+  try {
+    await navigator.clipboard.writeText(requestText(state.requestView, requestBody()) + "\n");
+    button.textContent = "Copied";
+  } catch (_) {
+    button.textContent = "Copy blocked";
+  }
+  setTimeout(() => { button.textContent = "Copy"; }, 1500);
+}
+
+function renderSubmitAvailability() {
+  const button = $("submit-job");
+  const note = $("submit-note");
+  const shots = $("shots").value.trim();
+  const inFlight = state.job && !state.job.settled;
+  const keyField = !$("api-key").hidden;
+  let blocker = "";
+  if (state.submitting) blocker = "Sending…";
+  else if (state.keyState === "checking") blocker = "Checking the key…";
+  else if (inFlight) blocker = "Waiting for the current job to settle.";
+  else if (!$("program").value.trim()) blocker = "Choose a file or a preset, or write a program.";
+  else if (shots === "" || !Number.isFinite(Number(shots))) blocker = "Enter a number of shots.";
+  else if (keyField && !$("api-key").value) blocker = "Enter the service's API key, then Submit.";
+  let warning = "";
+  if (!blocker && state.keyState === "wrong") warning = "The service refused this key (401). Check it and Submit again.";
+  else if (!blocker && state.keyState === "unreachable") warning = "The service did not answer, so the key could not be checked.";
+  else if (!blocker && state.changing) warning = "Submit with a new key, or press Escape to keep the current one.";
+  button.disabled = Boolean(blocker);
+  note.textContent = blocker || warning;
+  note.classList.toggle("submit-note-bad", state.keyState === "wrong" || state.keyState === "unreachable");
+}
+
+async function submitJob() {
+  if (state.keyState !== "ok") return;
+  const body = requestBody();
+  const example = state.example && EXAMPLES[state.example];
+  const sentExample = example && body.program === example.program ? example : null;
+  stopPolling();
+  state.submitting = true;
+  renderSubmitAvailability();
+  let response;
+  try {
+    response = await api("POST", "/jobs", body);
+  } catch (_) {
+    state.submitting = false;
+    renderSubmitAvailability();
+    $("submit-note").textContent = "The service did not answer; nothing was submitted.";
+    return;
+  } finally {
+    state.submitting = false;
+  }
+  const { status, data } = response;
+  resetResult();
+  if (status === 202 && data && data.id) {
+    startJob(data.id, body.backend || (state.info && state.info.default_backend) || "the default backend", sentExample);
+  } else if (status === 401) {
+    state.keyState = "wrong";
+    renderKeyState();
+  } else {
+    const error = (data && data.error) || { code: "internal", message: `HTTP ${status}` };
+    state.job = null;
+    showStatusRefused(status);
+    showError(error, `Refused at submit (HTTP ${status}); no job was created.`, { error });
+  }
+  renderSubmitAvailability();
+}
+
+// ---- 3. status -------------------------------------------------------
+
+function startJob(id, backend, example) {
+  state.refused = null;
+  state.job = { id, backend, example, startedAt: performance.now(), seen: [], settled: false, view: null, timer: null, ticker: null, endedAt: null };
+  $("poll-note").hidden = true;
+  observe("queued");
+  state.job.ticker = setInterval(renderElapsed, 100);
+  schedulePoll(0);
+}
+
+function observe(name) {
+  const job = state.job;
+  if (job.seen.length && job.seen[job.seen.length - 1].state === name) return;
+  job.seen.push({ state: name, at: new Date() });
+  renderStatus();
+}
+
+function setStep(id, cls, name, when, ...sub) {
+  const step = $(id);
+  step.className = "step " + cls;
+  step.querySelector(".name").textContent = name;
+  step.querySelector(".when").textContent = when;
+  step.querySelector(".sub").replaceChildren(...sub);
+}
+
+// The stepper always shows the same three steps; before a job they are grey.
+function renderStatus() {
+  const job = state.job;
+  const panel = $("status-panel");
+  const label = $("status-elapsed-label");
+  const setLabel = (text) => { if (label.textContent !== text) label.textContent = text; };
+  $("status-hint").hidden = Boolean(job || state.refused);
+
+  if (state.refused) {
+    setStep("step-queued", "failed", "Refused", clock(state.refused.at), `HTTP ${state.refused.status}; see Result.`);
+    setStep("step-running", "pending", "Running", "", "");
+    setStep("step-end", "pending", "Done", "", "");
+    $("status-meta").textContent = "refused at submit";
+    $("status-elapsed").textContent = "–";
+    setLabel("nothing ran");
+    panel.classList.remove("a-yellow", "a-green");
+    panel.classList.add("a-coral");
+    return;
+  }
+  if (!job) {
+    setStep("step-queued", "pending", "Queued", "", "");
+    setStep("step-running", "pending", "Running", "", "");
+    setStep("step-end", "pending", "Done", "", "or failed");
+    $("status-meta").textContent = "GET /jobs/{id}";
+    $("status-elapsed").textContent = "–";
+    setLabel("no job yet");
+    panel.classList.remove("a-yellow", "a-green", "a-coral");
+    return;
+  }
+
+  const current = job.seen[job.seen.length - 1].state;
+  const t0 = job.seen[0].at;
+  const seen = (name) => job.seen.find((entry) => entry.state === name);
+  const offset = (entry) => `+${((entry.at - t0) / 1000).toFixed(1)} s`;
+
+  setStep("step-queued", current === "queued" ? "active" : "passed", "Queued", clock(t0), "accepted");
+
+  const running = seen("running");
+  const onBackend = [el("span", { class: "as-is", text: job.backend })];
+  if (current === "running") setStep("step-running", "active", "Running", offset(running), ...onBackend);
+  else if (running) setStep("step-running", "passed", "Running", offset(running), ...onBackend);
+  else if (job.settled) setStep("step-running", "skipped", "Running", "–", "between two checks");
+  else setStep("step-running", "pending", "Running", "", "");
+
+  const result = job.view && job.view.result;
+  if (current === "done") {
+    setStep("step-end", "done", "Done", offset(seen("done")),
+      result ? `${fmt(Object.keys(result.counts).length)} outcomes · ${fmt(result.shots)} shots` : "");
+  } else if (current === "failed") {
+    const error = job.view && job.view.error;
+    setStep("step-end", "failed", "Failed", offset(seen("failed")),
+      error ? el("code", { text: error.code }) : "lost: the service has no such job");
+  } else {
+    setStep("step-end", "pending", "Done", "", "or failed");
+  }
+
+  $("status-meta").replaceChildren("job ", el("span", { class: "as-is", text: job.id }));
+  setLabel(job.settled ? `submit → ${current}` : `elapsed · ${current}`);
+  panel.classList.toggle("a-yellow", !job.settled);
+  panel.classList.toggle("a-green", current === "done");
+  panel.classList.toggle("a-coral", current === "failed");
+  renderElapsed();
+}
+
+function renderElapsed() {
+  const job = state.job;
+  if (!job) return;
+  const end = job.endedAt == null ? performance.now() : job.endedAt;
+  const seconds = (end - job.startedAt) / 1000;
+  $("status-elapsed").textContent = `${seconds.toFixed(1)} s`;
+}
+
+function schedulePoll(delay) {
+  const job = state.job;
+  if (!job || job.settled) return;
+  clearTimeout(job.timer);
+  job.timer = setTimeout(() => poll(job), delay);
+}
+
+function stopPolling() {
+  const job = state.job;
+  if (!job) return;
+  clearTimeout(job.timer);
+  clearInterval(job.ticker);
+  job.timer = null;
+}
+
+function resumePolling() {
+  const job = state.job;
+  if (job && !job.settled && job.timer == null) {
+    if (job.ticker == null) job.ticker = setInterval(renderElapsed, 100);
+    $("poll-note").hidden = true;
+    schedulePoll(0);
+  }
+}
+
+function pollNote(message) {
+  const note = $("poll-note");
+  note.hidden = !message;
+  note.textContent = message || "";
+}
+
+async function poll(job) {
+  if (state.job !== job || job.settled) return;
+  let response;
+  try {
+    response = await api("GET", `/jobs/${encodeURIComponent(job.id)}`);
+  } catch (_) {
+    if (state.job !== job) return;
+    pollNote(`Network error at ${clock(new Date())}: the service did not answer. Still checking every second.`);
+    schedulePoll(POLL_MS);
+    return;
+  }
+  if (state.job !== job) return;
+  const { status, data } = response;
+  if (status === 401) {
+    job.timer = null;
+    pollNote("The service refused the API key (401). Checking resumes once a working key is entered.");
+    state.keyState = "wrong";
+    renderKeyState();
+    return;
+  }
+  if (status === 404) {
+    job.seen.push({ state: "failed", at: new Date() });
+    settle(job, null);
+    pollNote("The service has no job with this id (404). Checking stopped.");
+    return;
+  }
+  if (status !== 200 || !data) {
+    pollNote(`The service answered HTTP ${status} at ${clock(new Date())}. Still checking every second.`);
+    schedulePoll(POLL_MS);
+    return;
+  }
+  pollNote("");
+  job.view = data;
+  if (data.result && data.result.backend) job.backend = data.result.backend;
+  observe(data.state);
+  if (data.state === "done" || data.state === "failed") {
+    settle(job, data);
+    return;
+  }
+  schedulePoll(POLL_MS);
+}
+
+function settle(job, view) {
+  job.settled = true;
+  job.endedAt = performance.now();
+  clearTimeout(job.timer);
+  clearInterval(job.ticker);
+  job.timer = null;
+  job.ticker = null;
+  if (job.seen.length) renderStatus();
+  if (view && view.state === "done") showDone(view);
+  else if (view && view.state === "failed") showError(view.error || { code: "internal", message: "" }, `Job ${view.id} failed.`, view);
+  renderSubmitAvailability();
+}
+
+function showStatusRefused(status) {
+  state.refused = { status, at: new Date() };
+  pollNote("");
+  renderStatus();
+}
+
+// ---- 4. result -------------------------------------------------------
+
+let resultDoc = null;
+
+function resetResult() {
+  resultDoc = null;
+  $("result-rest").hidden = false;
+  $("result-done").hidden = true;
+  $("result-failed").hidden = true;
+  $("result-raw").hidden = true;
+  $("result-meta").textContent = "counts";
+  $("copy-note").textContent = "";
+  $("result-panel").classList.remove("a-green", "a-coral");
+}
+
+function chartRows(counts) {
+  const entries = Object.entries(counts);
+  if (entries.length <= MAX_ROWS) return { rows: entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)), other: null };
+  const byCount = [...entries].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const top = byCount.slice(0, MAX_ROWS - 1);
+  const rest = byCount.slice(MAX_ROWS - 1);
+  top.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return { rows: top, other: { outcomes: rest.length, count: rest.reduce((t, [, n]) => t + n, 0) } };
+}
+
+function pct(count, shots) {
+  return `${(100 * count / shots).toFixed(1)}%`;
+}
+
+function showDone(view) {
+  const result = view.result;
+  const shots = result.shots;
+  const entries = Object.entries(result.counts).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const { rows, other } = chartRows(result.counts);
+  const top = Math.max(...rows.map(([, n]) => n), other ? other.count : 0);
+
+  const chart = $("result-chart");
+  chart.replaceChildren();
+  for (const [key, count] of rows) {
+    chart.append(
+      el("span", { class: "k", text: key, title: key }),
+      el("span", { class: "track" }, barFill(count / top, false)),
+      el("span", { class: "v", text: `${fmt(count)} · ${pct(count, shots)}` }),
+    );
+  }
+  if (other) {
+    chart.append(
+      el("span", { class: "k other", text: `other (${fmt(other.outcomes)})` }),
+      el("span", { class: "track" }, barFill(other.count / top, true)),
+      el("span", { class: "v", text: `${fmt(other.count)} · ${pct(other.count, shots)}` }),
+    );
+  }
+
+  const tbody = $("result-table");
+  tbody.replaceChildren(...entries.slice(0, MAX_TABLE_ROWS).map(([key, count]) => el("tr", null,
+    el("td", { class: "k", text: key }),
+    el("td", { class: "n", text: fmt(count) }),
+    el("td", { class: "n", text: pct(count, shots) }),
+  )));
+  const tableNote = $("result-table-note");
+  tableNote.hidden = entries.length <= MAX_TABLE_ROWS;
+  tableNote.textContent = `The table shows the first ${fmt(MAX_TABLE_ROWS)} of ${fmt(entries.length)} outcomes; the CSV holds them all.`;
+
+  $("result-shots").textContent = fmt(shots);
+  $("result-backend").textContent = result.backend;
+  $("result-job-ref").textContent = result.job_ref;
+  $("result-outcomes").textContent = fmt(entries.length);
+
+  const width = entries.length ? entries[0][0].length : 0;
+  const example = state.job && state.job.example;
+  const expectedLine = $("result-expected");
+  expectedLine.hidden = !(example && example.expected);
+  if (example && example.expected) {
+    const hit = example.expected.reduce((t, k) => t + (result.counts[k] || 0), 0);
+    expectedLine.textContent = `${example.phrase}: ${example.expected.join(" and ")} expected, ${pct(hit, shots)} of shots.`;
+  }
+  $("result-howto").textContent =
+    `Each key is one outcome: ${fmt(width)} ${width === 1 ? "character" : "characters"}, one per classical bit, and the rightmost character is bit 0 of the first classical register. ` +
+    `The counts say how many of the ${fmt(shots)} shots gave each outcome, and they sum to ${fmt(shots)}. ` +
+    `Outcomes the circuit should not produce come from the device's noise, which a simulated device reproduces.`;
+
+  $("result-meta").replaceChildren("job ", el("span", { class: "as-is", text: view.id }));
+  $("result-rest").hidden = true;
+  $("result-done").hidden = false;
+  $("result-failed").hidden = true;
+  $("result-panel").classList.add("a-green");
+  $("result-panel").classList.remove("a-coral");
+  showRaw(view, true);
+}
+
+function barFill(fraction, isOther) {
+  const fill = el("span", { class: isOther ? "fill other" : "fill" });
+  fill.style.display = "block";
+  fill.style.width = `${Math.max(0, Math.min(1, fraction)) * 100}%`;
+  return fill;
+}
+
+function showError(error, where, doc) {
+  $("error-chip").textContent = error.code;
+  $("error-where").textContent = where;
+  $("error-message").textContent = error.message || "(no message)";
+  $("error-meaning").textContent = ERROR_MEANINGS[error.code] || "An error code this page does not know.";
+  if (state.job) $("result-meta").replaceChildren("job ", el("span", { class: "as-is", text: state.job.id }));
+  else $("result-meta").textContent = "refused at submit";
+  $("result-rest").hidden = true;
+  $("result-done").hidden = true;
+  $("result-failed").hidden = false;
+  $("result-panel").classList.add("a-coral");
+  $("result-panel").classList.remove("a-green");
+  showRaw(doc, false);
+}
+
+function showRaw(doc, withCsv) {
+  resultDoc = doc;
+  $("result-json").replaceChildren(...jsonNodes(doc));
+  $("result-raw").hidden = false;
+  $("download-csv").disabled = !withCsv;
+  $("download-json").disabled = !(doc && doc.id);
+  $("copy-note").textContent = "";
+}
+
+function download(name, type, text) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = el("a", { href: url, download: name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function copyJson() {
+  if (!resultDoc) return;
+  const text = JSON.stringify(resultDoc, null, 2);
+  try {
+    await navigator.clipboard.writeText(text);
+    $("copy-note").textContent = "Copied.";
+  } catch (_) {
+    const range = document.createRange();
+    range.selectNodeContents($("result-json"));
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    $("copy-note").textContent = "Copy was blocked; the JSON is selected, press Ctrl+C or ⌘C.";
+  }
+}
+
+// ---- 5. documentation --------------------------------------------------
+
+// The figures come from /info once a key works, and from the job standard
+// until then; the examples are built by the Submit panel's request builder.
+function renderDocs() {
+  const code = (text) => el("code", { text });
+  const info = state.info;
+  const lim = limits();
+
+  const rows = [
+    ["Program", `1 to ${fmt(lim.max_program_bytes)} bytes of UTF-8`],
+    ["Shots", `1 to ${fmt(lim.max_shots)}`],
+    ["Classical bits", `at most ${fmt(lim.max_clbits)}`],
+    ["Qubits", `the device's own count; at most ${fmt(lim.max_fake_qubits)} on a simulated device`],
+    ["Operations", `at most ${fmt(lim.max_operations)}, with your own gates expanded`],
+  ];
+  $("doc-limit-rows").replaceChildren(...rows.map(([what, limit]) => el("tr", null, el("td", { text: what }), el("td", { text: limit }))));
+  $("doc-limits-note").replaceChildren(
+    "A program or shot count out of bounds is refused at submit as ", code("malformed"), "; a circuit over the other limits fails as ", code("too_large"), ".",
+    info ? " These figures are this service's own, from " : " The service's own figures replace these once your key works; they come from ",
+    code("GET /info"), ".",
+  );
+  $("doc-default").replaceChildren(...(info ? [", which on this service is ", code(info.default_backend)] : []));
+
+  // The examples carry the Bell pair without the preset's comments, so the
+  // program inside their JSON stays short; curl and Python share it.
+  const body = { format: "openqasm3", program: DOC_BELL, shots: 1000 };
+  $("doc-curl").textContent = requestText("curl", body, true);
+  $("doc-python").textContent = requestText("python", body, true);
+
+  // Written out: a JavaScript object would put the keys "10" and "11" first.
+  $("doc-done").textContent = [
+    "{",
+    '  "id": "9b1f0c4e6a2d4f3b8c5e7a1d2b3c4d5e",',
+    '  "state": "done",',
+    '  "created_at": "2026-12-09T10:00:00.000000Z",',
+    '  "updated_at": "2026-12-09T10:00:02.000000Z",',
+    '  "format": "openqasm3",',
+    '  "shots": 1000,',
+    '  "backend": null,',
+    '  "result": {',
+    '    "counts": {"00": 489, "01": 7, "10": 6, "11": 498},',
+    '    "shots": 1000,',
+    `    "backend": ${JSON.stringify(info ? info.default_backend : "fake_torino")},`,
+    '    "job_ref": "16ba1fa2-230a-4d2b-b960-aef3217ba4a0"',
+    "  },",
+    '  "error": null',
+    "}",
+  ].join("\n");
+
+  $("doc-error-table").replaceChildren(...Object.entries(ERROR_MEANINGS).map(([name, meaning]) => el("tr", null,
+    el("td", { class: "k", text: name }),
+    el("td", { text: ERROR_WHERE[name] ? `${meaning} ${ERROR_WHERE[name]}` : meaning }),
+  )));
+}
+
+// ---- wiring ------------------------------------------------------------
+
+function init() {
+  $("preset").addEventListener("change", () => loadExample($("preset").value));
+  $("source-file").addEventListener("click", () => { $("program-file").value = ""; $("program-file").click(); });
+  $("program-clear").addEventListener("click", clearProgram);
+  // A hand edit makes it the user's own program: the file or preset name goes.
+  $("program").addEventListener("input", () => { showSourceName(""); onProgramChange(); });
+  $("program-file").addEventListener("change", (e) => loadFile(e.target.files && e.target.files[0]));
+  $("shots").addEventListener("input", renderRequest);
+  $("backend").addEventListener("change", renderRequest);
+  for (const button of document.querySelectorAll(".view-btn")) {
+    button.addEventListener("click", () => { state.requestView = button.dataset.view; renderRequest(); });
+  }
+  $("copy-request").addEventListener("click", copyRequest);
+  $("request-json").addEventListener("click", (e) => {
+    if (!e.target.closest(".fold-btn")) return;
+    state.programOpen = !state.programOpen;
+    renderRequest();
+    $("request-json").querySelector(".fold-btn").focus();
+  });
+  for (const button of document.querySelectorAll("[data-backend-class]")) {
+    button.addEventListener("click", () => setBackendClass(button.dataset.backendClass));
+  }
+  $("backend-text").addEventListener("input", renderRequest);
+  $("submit-form").addEventListener("submit", (e) => { e.preventDefault(); onSubmit(); });
+  $("api-key").addEventListener("input", renderSubmitAvailability);
+  $("api-key").addEventListener("keydown", (e) => { if (e.key === "Escape") keepKey(); });
+  $("copy-json").addEventListener("click", copyJson);
+  $("download-json").addEventListener("click", () => {
+    if (resultDoc && resultDoc.id) download(`job-${resultDoc.id}.json`, "application/json", JSON.stringify(resultDoc, null, 2) + "\n");
+  });
+  $("download-csv").addEventListener("click", () => {
+    if (!resultDoc || !resultDoc.result) return;
+    const rows = Object.entries(resultDoc.result.counts).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    download(`job-${resultDoc.id}.csv`, "text/csv", ["outcome,count", ...rows.map(([k, n]) => `${k},${n}`)].join("\n") + "\n");
+  });
+
+  $("change-key").addEventListener("click", changeKey);
+  const closeInfo = (except) => {
+    for (const button of document.querySelectorAll(".info-btn")) {
+      if (button === except) continue;
+      button.setAttribute("aria-expanded", "false");
+      $(button.getAttribute("aria-controls")).hidden = true;
+    }
+  };
+  for (const button of document.querySelectorAll(".info-btn")) {
+    button.addEventListener("click", () => {
+      const open = button.getAttribute("aria-expanded") !== "true";
+      closeInfo(button);
+      button.setAttribute("aria-expanded", String(open));
+      $(button.getAttribute("aria-controls")).hidden = !open;
+    });
+  }
+  document.addEventListener("click", (e) => { if (!e.target.closest(".info")) closeInfo(null); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const open = document.querySelector('.info-btn[aria-expanded="true"]');
+    if (open) { closeInfo(null); open.focus(); }
+  });
+
+  renderBackendsPending();
+  renderDocs();
+  onProgramChange();
+  renderStatus();
+  renderServiceState(null);
+  startKey();
+}
+
+// A service that needs no key answers GET /info without one and says
+// "auth": "none"; then the page has no key field and sends no key. Any
+// other answer (401 when a key is needed) leaves the key flow as it was.
+async function probeKeyless() {
+  if (state.keyless) return true;
+  try {
+    const { status, data } = await api("GET", "/info");
+    if (status === 200 && data && data.auth === "none") {
+      state.keyless = true;
+      state.info = data;
+      state.keyState = "ok";
+      state.changing = false;
+      renderServiceState(true);
+      renderKeyState();
+      applyInfo();
+      renderRequest();
+      resumePolling();
+      return true;
+    }
+  } catch (_) {
+    // Unreachable: the key flow reports it.
+  }
+  return false;
+}
+
+// A tab opened while the service still wanted a key asks again when it
+// comes back into view, so a service restarted without a key is noticed.
+function reprobeOnReturn() {
+  const again = () => { if (!state.keyless && state.keyState !== "ok") probeKeyless(); };
+  window.addEventListener("focus", again);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) again(); });
+}
+
+async function startKey() {
+  reprobeOnReturn();
+  if (await probeKeyless()) return;
+  let saved = "";
+  try { saved = sessionStorage.getItem(KEY_STORAGE) || ""; } catch (_) { saved = ""; }
+  if (saved) {
+    $("api-key").value = saved;
+    useKey(saved);
+  } else {
+    renderKeyState();
+    checkHealth();
+  }
+}
+
+// ---- tabs ----------------------------------------------------------------
+
+// A tablist with arrow-key, Home and End movement. select(tab) shows its panel.
+function wireTablist(list, select) {
+  const tabs = [...list.querySelectorAll('[role="tab"]')];
+  list.addEventListener("keydown", (e) => {
+    const i = tabs.indexOf(document.activeElement);
+    if (i < 0) return;
+    let next = null;
+    if (e.key === "ArrowRight" || e.key === "ArrowDown") next = tabs[(i + 1) % tabs.length];
+    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = tabs[(i - 1 + tabs.length) % tabs.length];
+    else if (e.key === "Home") next = tabs[0];
+    else if (e.key === "End") next = tabs[tabs.length - 1];
+    if (!next) return;
+    e.preventDefault();
+    select(next);
+    next.focus();
+  });
+  return tabs;
+}
+
+function showTab(tabs, chosen) {
+  for (const tab of tabs) {
+    const on = tab === chosen;
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $(tab.getAttribute("aria-controls")).hidden = !on;
+  }
+}
+
+const VIEWS = ["submit", "docs", "roadmap"];
+// #documentation is the tab's own hash; #docs and the section anchors
+// (#doc-…) inside it show it too.
+function viewOf(hash) {
+  if (hash === "documentation" || hash === "docs" || hash.startsWith("doc-")) return "docs";
+  return VIEWS.includes(hash) ? hash : "submit";
+}
+
+function initTabs() {
+  // Page views follow the hash, so a job keeps polling whichever view shows.
+  const pageTabs = wireTablist(document.querySelector(".page-tabs"), (tab) => {
+    history.replaceState(null, "", tab.getAttribute("href"));
+    showView();
+  });
+  const showView = () => {
+    const view = viewOf(location.hash.slice(1));
+    showTab(pageTabs, $(`tab-${view}`));
+  };
+  for (const tab of pageTabs) {
+    tab.addEventListener("click", (e) => {
+      e.preventDefault();
+      history.replaceState(null, "", tab.getAttribute("href"));
+      showView();
+    });
+  }
+  window.addEventListener("hashchange", showView);
+  showView();
+
+  const stageTabs = wireTablist(document.querySelector('#view-roadmap [aria-label="Stages"]'), (tab) => showTab(stageTabs, tab));
+  for (const tab of stageTabs) tab.addEventListener("click", () => showTab(stageTabs, tab));
+
+  // The Documentation examples: curl or Python, one shown at a time; no hash.
+  const exTabs = wireTablist($("ex-tabs"), (tab) => showTab(exTabs, tab));
+  for (const tab of exTabs) tab.addEventListener("click", () => showTab(exTabs, tab));
+  $("copy-example").addEventListener("click", async () => {
+    const button = $("copy-example");
+    const shown = document.querySelector('#ex-tabs [aria-selected="true"]').getAttribute("aria-controls");
+    try {
+      await navigator.clipboard.writeText(document.querySelector(`#${shown} pre`).textContent + "\n");
+      button.textContent = "Copied";
+    } catch (_) {
+      button.textContent = "Copy blocked";
+    }
+    setTimeout(() => { button.textContent = "Copy"; }, 1500);
+  });
+}
+
+init();
+initTabs();
+</script>
+<script>
+// ---- roadmap job path ------------------------------------------------------
+// One persistent diagram, moved into whichever stage section is shown, between its lead and
+// "What gets built". Layers and modules are keyed, so switching stage moves what stays, fades in
+// what is added and slides out what is dropped; the route is redrawn once the modules settle.
+// Module: [id, label, sub, col, width, status]. Status: n built in this stage, d exists today and
+// changed here, y built in an earlier stage and changed here, e exists today as is, p built in an
+// earlier stage and unchanged, x external. Route step: [module, col, text of the hop arriving there].
+// Every string below is a static literal of this page.
+(function () {
+  var COLS = 7;
+  function older(mods) { return mods.map(function (m) { var c = m.slice(); if ("ndy".indexOf(c[5]) >= 0) c[5] = "p"; return c; }); }
+  function client(label, repo, title, sub) { return ["client", label, repo, [["cl", title, sub, 0, 7]]]; }
+
+  var QUIP0 = ["quip", "Quip", "circuit service", [["sub", "Submit", "returns a job id", 0, 1, "n"], ["val", "Check", "to the job standard", 1, 1, "n"], ["tr", "Compile", "for the backend", 2, 1, "n"], ["co", "Counts", "per outcome", 4, 1, "n"], ["ra", "Result", "read by job id", 5, 1, "n"]]];
+  var NODE = [["rd", "Pick up", "eligible solvers only", 2, 1, "n"], ["tr", "Compile", "for the backend", 3, 1, "y"], ["co", "Counts", "per outcome", 4, 1, "y"]];
+  var NET = [["pr", "Circuit job", "a signed proposal", 0, 1, "n"], ["vr", "Check", "to the job standard", 1, 1, "n"], ["os", "Open jobs", "waiting for a solver", 2, 1, "n"], ["sr", "Result", "recorded on chain", 4, 1, "n"], ["dl", "Delivery", "to the client", 6, 1, "e"]];
+  var IBM = ["ibm", "IBM", "backends", [["qpu", "IBM hardware", "the named backend", 3, 1, "x"]]];
+  var XQ = [["cm", "Circuit model", "written or imported", 0, 1, "n"], ["ro", "Job routing", "circuit or Ising", 1, 1, "n"], ["ls", "Run locally", "without the network", 3, 2, "n"], ["de", "Decode", "counts → result", 6, 1, "n"]];
+
+  var LOOP = [ // the Quip network's path, shared by the Beta, Prod and Future Enhancements
+    ["vr", 1, "The network checks the circuit against the job standard."],
+    ["os", 2, "It waits as an open circuit job."],
+    ["rd", 2, "A node whose solver may answer circuit jobs on IBM hardware picks it up. No other solver takes it."],
+    ["tr", 3, "The node compiles the circuit for the chosen backend."],
+    ["qpu", 3, "It runs on IBM quantum hardware."],
+    ["co", 4, "The node collects the counts per outcome."],
+    ["sr", 4, "The result is recorded on the Quip network."],
+    ["dl", 6, "The result is made available to the client."]];
+  var XQROUTE = [["cl", 0, "The user writes an XQuad program."],
+    ["cm", 0, "The program defines a circuit job."],
+    ["ro", 1, "XQuad sends it as a circuit job. An Ising job would take the existing path."],
+    ["pr", 0, "It proposes the circuit job on the Quip network."]].concat(LOOP, [
+    ["de", 6, "XQuad decodes the counts."],
+    ["cl", 6, "The program gets its result."]]);
+
+  var DIAGRAMS = {
+    v0: { layers: [client("Client", "their code", "Client program", "OpenQASM over HTTP, with an API key"), QUIP0, ["ibm", "IBM", "backends", [["qpu", "IBM backend", "simulated or hardware", 3, 1, "x"]]]],
+      route: [["cl", 0, "The client prepares a circuit: OpenQASM text, a shot count and, optionally, a backend."],
+        ["sub", 0, "The client submits the job and gets a job id."],
+        ["val", 1, "Quip checks the circuit against the job standard."],
+        ["tr", 2, "Quip compiles it for the chosen backend."],
+        ["qpu", 3, "It runs on a simulated device or on IBM quantum hardware."],
+        ["co", 4, "Quip collects the counts per outcome."],
+        ["ra", 5, "The result is ready under the job id."],
+        ["cl", 5, "The client polls the job id and reads the counts."]] },
+
+    v1: { note: "Both paths are built in the Beta. A: the client calls the Quip network itself. B: the client keeps the endpoint, which forwards to the network. The packet and the step numbers follow B.",
+      alt: [[["cl", 0], ["pr", 0]], [["dl", 6], ["cl", 6]]],
+      tags: [["A", 0, 1], ["B", 1, 0.5], ["A", 6, 1], ["B", 5, 0.5]],
+      layers: [client("Client", "their code", "Client program", "a call to the network, or the same endpoint as the Alpha"),
+        ["quip", "Endpoint", "run by Quip", [["sub", "Submit", "to the network", 1, 1, "y"], ["ra", "Result", "from the network", 5, 1, "y"]]],
+        ["net", "Quip network", "on chain", NET], ["node", "Node", "solver operator", NODE], IBM],
+      route: [["cl", 1, "The client prepares the circuit job."],
+        ["sub", 1, "Path B: the client submits the job to the endpoint, as in the Alpha. On path A the client skips this hop."],
+        ["pr", 0, "The job is proposed on the Quip network as a signed call: by the endpoint on path B, by the client on path A."]].concat(LOOP, [
+        ["ra", 5, "Path B: the endpoint reads the result from the network and serves it by job id. On path A the client reads the network itself."],
+        ["cl", 5, "The client reads the counts."]]) },
+
+    v2: { layers: [client("User", "their code", "XQuad program", "a circuit model, or an Ising model as today"), ["xquad", "XQuad", "toolchain", XQ], ["net", "Quip network", "on chain", older(NET)], ["node", "Node", "solver operator", older(NODE)], IBM],
+      route: XQROUTE },
+
+    v3: { layers: [client("Caller", "client or XQuad", "Circuit job", "names a provider, or asks for a simulated answer"),
+        ["xquad", "XQuad", "toolchain", older(XQ).map(function (m) { return m[0] === "ro" ? ["ro", "Job routing", "job type, provider", 1, 1, "y"] : m; }).concat([["qa", "QAOA", "Ising → circuit", 5, 1, "n"]])],
+        ["net", "Quip network", "on chain", older(NET)],
+        ["node", "Node", "solver operator", [["ae", "Simulator", "no hardware needed", 0, 1, "n"], ["iq", "IonQ solver", "hardware or sim", 1, 1, "n"]].concat(older(NODE))],
+        ["ibm", "Providers", "backends", [["ic", "IonQ", "hardware, cloud sim", 1, 1, "x"], ["qpu", "IBM hardware", "the named backend", 3, 1, "x"]]]],
+      route: XQROUTE }
+  };
+
+  // Module detail: what it does, as a client meets it.
+  var MOD = {
+    cl: "Whoever submits the job and reads the result: the client's own code, and from Prod also an XQuad program.",
+    sub: "Takes a circuit job over HTTP and answers with a job id. From the Beta it forwards the job to the Quip network (path B), so an existing client changes nothing.",
+    val: "Rejects a job that does not meet the job standard: wrong format, too large, too many shots.",
+    tr: "Compiles the circuit for the chosen backend. From the Beta a solver operator's node does this.",
+    co: "The counts per outcome, in the job standard's result shape.",
+    ra: "Serves the job's status and result by job id. From the Beta, on path B, it reads them from the Quip network.",
+    qpu: "The backend the job names. In the Alpha that is a simulated device, which carries a real IBM device's noise model, or IBM quantum hardware; from the Beta, IBM quantum hardware.",
+    pr: "The circuit job, proposed on the Quip network as a signed call, beside today's Ising jobs.",
+    vr: "The network checks the job against the job standard and its limits.",
+    os: "Circuit jobs waiting for a solver. Only solvers allowed to answer circuit jobs take them.",
+    sr: "The solver's counts, recorded on the Quip network.",
+    dl: "How the client gets the result: read from the network, or by callback.",
+    rd: "A node run by a solver operator picks up the jobs its solver may answer.",
+    cm: "How a circuit is written or imported in an XQuad program.",
+    ro: "XQuad sends a circuit job as a circuit job and an Ising job down the existing path. In Future Enhancements it also picks the provider.",
+    ls: "Runs a circuit from an XQuad program without the Quip network.",
+    de: "Turns the counts back into the program's result.",
+    qa: "Builds a circuit from an Ising model so gate hardware can attempt it.",
+    ae: "Nodes without hardware answer circuit jobs on a simulated device.",
+    iq: "A second provider: IonQ hardware or its cloud simulator.",
+    ic: "IonQ's cloud: hardware and a simulator."
+  };
+
+  var SVGNS = "http://www.w3.org/2000/svg";
+  function el(ns, tag, attrs, parent, text) {
+    var e = ns ? document.createElementNS(ns, tag) : document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, attrs[k]); });
+    if (text != null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); }
+
+  function makeStage(mount, maxLayers) {
+    var CW = 146, G = 26, GUT = 124, BH = 60, PAD = 14, LH = BH + 2 * PAD, LG = 30;
+    var W = GUT + COLS * (CW + G) + 2, hOf = function (n) { return n * (LH + LG) - LG + 2; };
+    var still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var STATUS = { n: "Built in this stage", d: "Exists today, changed in this stage", y: "Built in an earlier stage, changed in this one", e: "Exists today, used as is", p: "Built in an earlier stage, unchanged", x: "External" };
+    var stage = el(null, "div", { "class": "stage" }, mount);
+    var svg = el(SVGNS, "svg", { viewBox: "0 0 " + W + " " + hOf(maxLayers), preserveAspectRatio: "xMinYMin meet", role: "img", "aria-label": "Layers, their modules and the path of a job between them" }, stage);
+    var gB = el(SVGNS, "g", {}, svg), gR = el(SVGNS, "g", {}, svg), gM = el(SVGNS, "g", {}, svg), gP = el(SVGNS, "g", {}, svg);
+    var grad = el(SVGNS, "linearGradient", { id: "kd", x1: "0", y1: "0", x2: "0", y2: "1" }, el(SVGNS, "defs", {}, svg));
+    el(SVGNS, "stop", { offset: "50%", "class": "s-g" }, grad); el(SVGNS, "stop", { offset: "50%", "class": "s-y" }, grad);
+    var detailEl = el(null, "div", { "class": "detail", "aria-live": "polite" });
+    var legendEl = el(null, "div", { "class": "legend" });
+    mount.after(detailEl, legendEl);
+    var layers = {}, mods = {}, timers = [], first = true, sel = null, visits = {}, meta = {}, total = 0;
+    function put(e, x, y, o) { e._x = x; e._y = y; e.style.transform = "translate(" + x + "px," + y + "px)"; e.style.opacity = o; }
+    function later(fn, ms) { timers.push(setTimeout(fn, still ? 0 : ms)); }
+    function drop(e, x, y) { put(e, x, y, 0); e.classList.remove("fresh", "sel"); e.style.pointerEvents = "none"; setTimeout(function () { e.remove(); }, 800); }
+    function detail() {
+      Object.keys(mods).forEach(function (k) { mods[k].classList.toggle("sel", k === sel); mods[k].setAttribute("aria-pressed", String(k === sel)); });
+      clear(detailEl);
+      var m = sel && meta[sel];
+      if (!m) { el(null, "p", { "class": "rec" }, detailEl, "Select a module above to see what it does and where the job reaches it."); return; }
+      var dh = el(null, "div", { "class": "dh" }, detailEl);
+      el(null, "strong", {}, dh, m.label);
+      el(null, "span", { "class": "mono" }, dh, m.layer + (m.k ? " · " + STATUS[m.k] : ""));
+      el(null, "p", {}, detailEl, MOD[sel] || "");
+      var v = visits[sel] || [];
+      if (!v.length) { el(null, "p", { "class": "rec" }, detailEl, "Not on the job path in this stage."); return; }
+      var ul = el(null, "ul", { "class": "visits" }, detailEl);
+      v.forEach(function (x) { var li = el(null, "li", {}, ul); el(null, "span", { "class": "mono" }, li, "Step " + x.n + " of " + total); el(null, "span", {}, li, x.t); });
+    }
+
+    return function render(d) {
+      var delta = { li: 0, lo: 0, mi: 0, mo: 0 }, pos = {}, seenL = {}, seenM = {}, used = {}, born = [];
+      timers.forEach(clearTimeout); timers = [];
+      clear(gR); clear(gP);
+      stage.style.aspectRatio = W + " / " + hOf(d.layers.length);
+      visits = {}; meta = {}; total = 0;
+      (d.route || []).forEach(function (r, i) { // one visit per arrival; a turn inside a module is not a new visit
+        if (i && d.route[i - 1][0] === r[0]) return;
+        total++; (visits[r[0]] = visits[r[0]] || []).push({ n: total, t: r[2] });
+      });
+      d.layers.forEach(function (L, i) {
+        var y = i * (LH + LG) + 1, g = layers[L[0]];
+        seenL[L[0]] = 1;
+        if (!g) {
+          g = layers[L[0]] = el(SVGNS, "g", { "class": "ly" }, gB);
+          el(SVGNS, "rect", { "class": "band", x: "1", y: "0", width: String(W - 2), height: String(LH) }, g);
+          el(SVGNS, "text", { "class": "ll", x: "14" }, g);
+          el(SVGNS, "text", { "class": "lr", x: "14", y: String(LH / 2 + 13) }, g);
+          put(g, first ? 0 : 60, y, first ? 1 : 0); delta.li++;
+        }
+        born.push([g, 0, y]);
+        g.children[1].textContent = L[1]; g.children[1].setAttribute("y", LH / 2 - (L[2] ? 3 : -4));
+        g.children[2].textContent = L[2];
+        L[3].forEach(function (m) {
+          var id = m[0], x = GUT + m[3] * (CW + G), w = m[4] * (CW + G) - G, by = y + PAD, e = mods[id];
+          pos[id] = { x: x, y: by, w: w }; seenM[id] = 1; if (m[5]) used[m[5]] = 1;
+          meta[id] = { label: m[1], layer: L[1], k: m[5] };
+          if (!e) {
+            e = mods[id] = el(SVGNS, "g", { "class": "md", tabindex: "0", role: "button" }, gM);
+            el(SVGNS, "rect", { "class": "box", height: String(BH) }, e);
+            el(SVGNS, "rect", { "class": "mk", y: "0", width: "7", height: String(BH) }, e);
+            el(SVGNS, "text", { "class": "ml", x: "10", y: "26" }, e);
+            el(SVGNS, "text", { "class": "ms", x: "10", y: "44" }, e);
+            el(SVGNS, "text", { "class": "nn", y: "16.5" }, e);
+            e.addEventListener("click", function () { sel = sel === id ? null : id; detail(); });
+            e.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); e.dispatchEvent(new Event("click")); } });
+            put(e, x, by + (first ? 0 : 16), first ? 1 : 0); if (!first) e.classList.add("fresh"); delta.mi++;
+          } else e.classList.remove("fresh");
+          e.children[0].setAttribute("width", w); e.children[0].style.width = w + "px";
+          e.children[1].setAttribute("x", w - 7); e.children[1].setAttribute("class", "mk k-" + (m[5] || "0"));
+          e.children[2].textContent = m[1]; e.children[3].textContent = m[2];
+          e.children[4].setAttribute("x", w - (m[5] ? 15 : 10));
+          e.children[4].textContent = (visits[id] || []).map(function (v) { return v.n; }).join(" · ");
+          e.setAttribute("aria-label", m[1]);
+          born.push([e, x, by]);
+        });
+      });
+      Object.keys(layers).forEach(function (k) { if (!seenL[k]) { drop(layers[k], -60, layers[k]._y); delete layers[k]; delta.lo++; } });
+      Object.keys(mods).forEach(function (k) { if (!seenM[k]) { drop(mods[k], mods[k]._x, mods[k]._y - 16); delete mods[k]; delta.mo++; } });
+      if (sel && !seenM[sel]) sel = null;
+      stage.getBoundingClientRect(); // commit start positions before moving
+      born.forEach(function (b) { put(b[0], b[1], b[2], 1); });
+
+      if (d.route) {
+        var cx = function (c) { return GUT + c * (CW + G) + CW / 2; };
+        var pts = d.route.map(function (r) { return { x: cx(r[1]), y: pos[r[0]].y + BH / 2, by: pos[r[0]].y }; });
+        var path = "M" + pts[0].x + " " + pts[0].y;
+        for (var i = 1; i < pts.length; i++) {
+          var a = pts[i - 1], b = pts[i];
+          if (a.x !== b.x && a.y !== b.y) { // elbow through the gap next to the target layer
+            var gy = b.y > a.y ? b.by - PAD - LG / 2 : b.by + BH + PAD + LG / 2;
+            path += " L" + a.x + " " + gy + " L" + b.x + " " + gy;
+          }
+          path += " L" + b.x + " " + b.y;
+        }
+        later(function () { // after the modules have settled
+          clear(gR); clear(gP);
+          el(SVGNS, "path", { "class": "route", d: path }, gR);
+          (d.alt || []).forEach(function (a) { // a second way through, drawn without a packet
+            el(SVGNS, "path", { "class": "route alt", d: "M" + a.map(function (r) { return cx(r[1]) + " " + (pos[r[0]].y + BH / 2); }).join(" L") }, gR);
+          });
+          (d.tags || []).forEach(function (t) { // [letter, column, row]; a half row is the gap between two layers
+            var tx = cx(t[1]), ty = t[2] * (LH + LG) + 1 + LH / 2, tg = el(SVGNS, "g", { "class": "an" }, gR);
+            el(SVGNS, "circle", { "class": "bd", cx: String(tx), cy: String(ty), r: "9" }, tg);
+            el(SVGNS, "text", { "class": "bn", x: String(tx), y: String(ty + 3.5) }, tg, t[0]);
+          });
+          if (still) return;
+          var pk = el(SVGNS, "circle", { "class": "pk", style: "--d:350ms", r: "5.5" }, gP);
+          var am = el(SVGNS, "animateMotion", { begin: "indefinite", dur: (pts.length * 1.1).toFixed(1) + "s", repeatCount: "indefinite", path: path }, pk);
+          later(function () { try { am.beginElement(); } catch (e) {} }, 350);
+        }, first ? 150 : 800);
+      }
+      detail();
+      clear(legendEl);
+      Object.keys(STATUS).filter(function (k) { return used[k]; }).forEach(function (k) { var s = el(null, "span", {}, legendEl); el(null, "i", { "class": "k-" + k }, s); s.appendChild(document.createTextNode(STATUS[k])); });
+      el(null, "span", {}, legendEl, "The number on a module is when the job reaches it.");
+      if (d.note) el(null, "span", {}, legendEl, d.note);
+      first = false;
+      return delta;
+    };
+  }
+
+  // Follow the page's own stage tabs and view routing by watching the panels' hidden attribute,
+  // so this section needs no hook in the tab code. Stage hashes (#v0..#v3) are not used: the page
+  // hash names the view.
+  var flow = document.getElementById("rm-flow"), view = document.getElementById("view-roadmap");
+  if (!flow || !view) return;
+  var stages = ["v0", "v1", "v2", "v3"], cur = null, render = makeStage(document.getElementById("rm-lay"), 5);
+  function plural(n, w) { return n + " " + w + (n === 1 ? "" : "s"); }
+  function sync() {
+    if (view.hidden) return;
+    var want = stages.filter(function (k) { var s = document.getElementById("stage-" + k); return s && !s.hidden; })[0];
+    if (!want) return;
+    var sec = document.getElementById("stage-" + want), lead = sec.querySelector(":scope > .lead");
+    if (flow.parentNode !== sec) { if (lead) lead.after(flow); else sec.prepend(flow); }
+    var prev = cur; cur = want;
+    var x = render(DIAGRAMS[want]), parts = [];
+    if (x.li) parts.push(plural(x.li, "layer") + " in");
+    if (x.lo) parts.push(plural(x.lo, "layer") + " out");
+    if (x.mi) parts.push(plural(x.mi, "module") + " in");
+    if (x.mo) parts.push(plural(x.mo, "module") + " out");
+    document.getElementById("rm-delta").textContent = prev && prev !== want ? "From " + ({ v0: "Alpha", v1: "Beta", v2: "Prod", v3: "Future Enhancements" }[prev] || prev) + ": " + (parts.join(", ") || "same modules") : "";
+  }
+  var queued = false;
+  var mo = new MutationObserver(function () { if (queued) return; queued = true; requestAnimationFrame(function () { queued = false; sync(); }); });
+  mo.observe(view, { attributes: true, attributeFilter: ["hidden"] });
+  stages.forEach(function (k) { var s = document.getElementById("stage-" + k); if (s) mo.observe(s, { attributes: true, attributeFilter: ["hidden"] }); });
+  sync();
+})();
+</script>
+</body>
+</html>

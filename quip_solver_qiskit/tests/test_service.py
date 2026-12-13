@@ -42,9 +42,9 @@ from quip_solver_qiskit.standard import (
     SolveError,
 )
 
-# The stub page the tests serve: the service serves a page only when
-# QUIP_QISKIT_PAGE_DIR names its directory.
-PAGE = "<!doctype html>\n<title>stub page</title>\n<p>stub page body</p>\n"
+# The demo page at the top of the repository; the service serves it only
+# when QUIP_QISKIT_PAGE_DIR names it.
+DEMO_DIR = str(Path(__file__).resolve().parents[2] / "demo")
 STUB = [sys.executable, str(Path(__file__).with_name("stub_solver.py"))]
 KEY = "test-key"
 AUTH = {"X-API-Key": KEY}
@@ -69,20 +69,12 @@ def db_path(tmp_path: Path) -> str:
 
 
 @pytest.fixture
-def page_dir(tmp_path: Path) -> str:
-    directory = tmp_path / "page"
-    directory.mkdir()
-    (directory / "index.html").write_text(PAGE, encoding="utf-8")
-    return str(directory)
-
-
-@pytest.fixture
-def make_client(db_path: str, page_dir: str) -> Iterator[MakeClient]:
+def make_client(db_path: str) -> Iterator[MakeClient]:
     """Start the app (lifespan and worker included) with the stub solver."""
     with ExitStack() as stack:
 
         def make(**overrides: object) -> TestClient:
-            settings: dict = {"api_key": KEY, "db_path": db_path, "job_timeout_s": 30.0, "page_dir": page_dir}
+            settings: dict = {"api_key": KEY, "db_path": db_path, "job_timeout_s": 30.0, "page_dir": DEMO_DIR}
             settings.update(overrides)
             app = create_app(ServiceConfig(**settings), solver_cmd=STUB)
             return stack.enter_context(TestClient(app))
@@ -241,7 +233,19 @@ def test_page_needs_no_key(make_client: MakeClient, api_key: str | None) -> None
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert response.headers["cache-control"] == "no-store"
-    assert response.text == PAGE
+    assert "<title>Run a Quantum Circuit" in response.text
+    assert 'id="submit-job"' in response.text
+
+
+def test_page_holds_the_documentation_panel(make_client: MakeClient) -> None:
+    page = make_client().get("/").text
+    assert 'role="tablist"' in page
+    for tab, view in (("submit", "submit"), ("documentation", "docs"), ("roadmap", "roadmap")):
+        assert f'href="#{tab}"' in page
+        assert f'id="view-{view}"' in page
+    assert 'id="docs"' in page
+    for anchor in ("what", "run", "request", "result", "circuit", "limits", "backends", "errors"):
+        assert f'<h3 id="doc-{anchor}">' in page
 
 
 @pytest.mark.parametrize("path", ["/", "/static/index.html", "/static/fonts/none.woff2"])
@@ -254,7 +258,7 @@ def test_without_a_page_dir_there_is_no_page(make_client: MakeClient, path: str)
 def test_load_config_reads_the_page_dir() -> None:
     assert load_config({}).page_dir is None
     assert load_config({"QUIP_QISKIT_PAGE_DIR": ""}).page_dir is None
-    assert load_config({"QUIP_QISKIT_PAGE_DIR": "page"}).page_dir == "page"
+    assert load_config({"QUIP_QISKIT_PAGE_DIR": "demo"}).page_dir == "demo"
 
 
 def test_missing_static_file_is_not_found_without_a_key(make_client: MakeClient) -> None:
