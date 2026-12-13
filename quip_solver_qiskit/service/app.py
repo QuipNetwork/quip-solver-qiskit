@@ -1,4 +1,7 @@
-"""The HTTP job service: ``POST /jobs``, ``GET /jobs/{id}`` and ``GET /healthz``."""
+"""The HTTP job service: ``POST /jobs``, ``GET /jobs/{id}``, ``GET /info`` and
+``GET /healthz``. When ``QUIP_QISKIT_PAGE_DIR`` names a directory, it also
+serves that directory's ``index.html`` at ``GET /`` and its files under
+``GET /static/``; the package itself holds no page."""
 
 from __future__ import annotations
 
@@ -6,16 +9,34 @@ import json
 import logging
 import os
 import secrets
+import sys
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 
-from quip_solver_qiskit.service.config import ServiceConfig, load_config
+from quip_solver_qiskit.service.config import (
+    ServiceConfig,
+    backends,
+    default_backend,
+    load_config,
+)
 from quip_solver_qiskit.service.store import Store
-from quip_solver_qiskit.service.worker import Worker
-from quip_solver_qiskit.standard import CircuitParams, ErrorCode, JobState, SolveError
+from quip_solver_qiskit.service.worker import Worker, child_env
+from quip_solver_qiskit.standard import (
+    MAX_CLBITS,
+    MAX_FAKE_QUBITS,
+    MAX_OPERATIONS,
+    MAX_PROGRAM_BYTES,
+    MAX_SHOTS,
+    STANDARD_VERSION,
+    CircuitParams,
+    ErrorCode,
+    JobState,
+    SolveError,
+)
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +48,19 @@ MAX_BODY_BYTES = 1024 * 1024
 # HTTP-only error codes, outside the job standard.
 UNAUTHORIZED = "unauthorized"
 NOT_FOUND = "not_found"
+
+# A page directory, when configured, is served as is: the service knows
+# nothing about what is in it.
+STATIC_PREFIX = "/static/"
+# A demo always shows the current file.
+NO_STORE = {"Cache-Control": "no-store"}
+_MEDIA_TYPES = {
+    ".html": "text/html",
+    ".css": "text/css",
+    ".js": "text/javascript",
+    ".svg": "image/svg+xml",
+    ".woff2": "font/woff2",
+}
 
 
 def _error(status: int, code: str, message: str) -> JSONResponse:
@@ -55,6 +89,31 @@ async def _read_body(request: Request) -> bytes | None:
     return bytes(body)
 
 
+def _is_public(path: str, serves_page: bool) -> bool:
+    """The paths served without a key: health, and the page and its files
+    when a page directory is configured."""
+    if path == "/healthz":
+        return True
+    return serves_page and (path == "/" or path.startswith(STATIC_PREFIX))
+
+
+def _static_file(root: Path, relative: str) -> Path | None:
+    """The file under ``root`` that ``relative`` names, or None when it
+    names no file or a path outside the directory."""
+    try:
+        target = (root / relative).resolve()
+    except (OSError, ValueError, RuntimeError):
+        return None
+    if not target.is_relative_to(root) or not target.is_file():
+        return None
+    return target
+
+
+def _file(path: Path) -> FileResponse:
+    media_type = _MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
+    return FileResponse(path, media_type=media_type, headers=NO_STORE)
+
+
 def _job_view(job: dict) -> dict:
     params = job["params"]
     return {
@@ -74,16 +133,23 @@ def create_app(config: ServiceConfig | None = None, solver_cmd: Sequence[str] | 
     """The service app. The lifespan opens the store, fails jobs a previous
     run left ``running``, and starts and stops the worker."""
     cfg = config if config is not None else load_config()
+    # The service's environment; the worker hands the solver its allowlisted part.
+    env = os.environ
+    page_root = Path(cfg.page_dir).resolve() if cfg.page_dir else None
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if cfg.api_key is None:
-            log.warning("QUIP_QISKIT_API_KEY is not set: every request but /healthz is refused")
+        if not cfg.require_key:
+            log.warning("QUIP_QISKIT_AUTH=off: requests need no key; listening on loopback %s only", cfg.host)
+        elif cfg.api_key is None:
+            log.warning("QUIP_QISKIT_API_KEY is not set: every request but /healthz and the page is refused")
+        if page_root is not None:
+            log.info("serving the page in %s at /", page_root)
         store = Store(cfg.db_path)
         stale = store.fail_stale()
         if stale:
             log.warning("failed %d job(s) left running by a previous run", stale)
-        worker = Worker(store, solver_cmd, os.environ, cfg.job_timeout_s)
+        worker = Worker(store, solver_cmd, env, cfg.job_timeout_s)
         app.state.store = store
         app.state.worker = worker
         worker.start()
@@ -103,13 +169,49 @@ def create_app(config: ServiceConfig | None = None, solver_cmd: Sequence[str] | 
     # Runs before routing and before any body is read.
     @app.middleware("http")
     async def require_key(request: Request, call_next):
-        if request.url.path != "/healthz" and not _authorized(cfg.api_key, request.headers.get(API_KEY_HEADER)):
+        if cfg.require_key and not _is_public(request.url.path, page_root is not None) and not _authorized(cfg.api_key, request.headers.get(API_KEY_HEADER)):
             return _error(401, UNAUTHORIZED, f"missing or wrong {API_KEY_HEADER} header")
         return await call_next(request)
 
     @app.get("/healthz")
     async def healthz() -> dict:
         return {"status": "ok"}
+
+    if page_root is not None:
+        root = page_root
+
+        def _page_file(relative: str) -> Response:
+            target = _static_file(root, relative)
+            if target is None:
+                response = _error(404, NOT_FOUND, "no such file")
+                response.headers.update(NO_STORE)
+                return response
+            return _file(target)
+
+        @app.get("/")
+        def page() -> Response:
+            return _page_file("index.html")
+
+        @app.get("/static/{relative:path}")
+        def static(relative: str) -> Response:
+            return _page_file(relative)
+
+    @app.get("/info")
+    def info() -> dict:
+        default = default_backend(child_env(env))
+        return {
+            "standard": STANDARD_VERSION,
+            "auth": "key" if cfg.require_key else "none",
+            "default_backend": default,
+            "backends": backends(default),
+            "limits": {
+                "max_program_bytes": MAX_PROGRAM_BYTES,
+                "max_shots": MAX_SHOTS,
+                "max_clbits": MAX_CLBITS,
+                "max_fake_qubits": MAX_FAKE_QUBITS,
+                "max_operations": MAX_OPERATIONS,
+            },
+        }
 
     @app.post("/jobs", status_code=202)
     async def submit(request: Request) -> JSONResponse:
@@ -147,7 +249,11 @@ def main() -> None:
     import uvicorn
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    config = load_config()
+    try:
+        config = load_config()
+    except ValueError as exc:
+        # One line, no traceback: a setting is wrong, not the code.
+        sys.exit(f"quip-qiskit-service: {exc}")
     uvicorn.run(create_app(config), host=config.host, port=config.port, workers=1)
 
 

@@ -7,17 +7,22 @@ import json
 import os
 import re
 import sqlite3
+import subprocess
 import sys
 import time
+import warnings
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import unquote
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
+from quip_solver_qiskit import solver
+from quip_solver_qiskit.service import config as service_config
 from quip_solver_qiskit.service.app import MAX_BODY_BYTES, create_app
 from quip_solver_qiskit.service.config import ServiceConfig, load_config
 from quip_solver_qiskit.service.store import STALE_MESSAGE, Store
@@ -37,6 +42,9 @@ from quip_solver_qiskit.standard import (
     SolveError,
 )
 
+# The stub page the tests serve: the service serves a page only when
+# QUIP_QISKIT_PAGE_DIR names its directory.
+PAGE = "<!doctype html>\n<title>stub page</title>\n<p>stub page body</p>\n"
 STUB = [sys.executable, str(Path(__file__).with_name("stub_solver.py"))]
 KEY = "test-key"
 AUTH = {"X-API-Key": KEY}
@@ -61,12 +69,20 @@ def db_path(tmp_path: Path) -> str:
 
 
 @pytest.fixture
-def make_client(db_path: str) -> Iterator[MakeClient]:
+def page_dir(tmp_path: Path) -> str:
+    directory = tmp_path / "page"
+    directory.mkdir()
+    (directory / "index.html").write_text(PAGE, encoding="utf-8")
+    return str(directory)
+
+
+@pytest.fixture
+def make_client(db_path: str, page_dir: str) -> Iterator[MakeClient]:
     """Start the app (lifespan and worker included) with the stub solver."""
     with ExitStack() as stack:
 
         def make(**overrides: object) -> TestClient:
-            settings: dict = {"api_key": KEY, "db_path": db_path, "job_timeout_s": 30.0}
+            settings: dict = {"api_key": KEY, "db_path": db_path, "job_timeout_s": 30.0, "page_dir": page_dir}
             settings.update(overrides)
             app = create_app(ServiceConfig(**settings), solver_cmd=STUB)
             return stack.enter_context(TestClient(app))
@@ -123,7 +139,9 @@ def test_unset_key_refuses_everything_but_healthz(
     headers = {"X-API-Key": key}
     assert client.post("/jobs", json=job(), headers=headers).status_code == 401
     assert client.get("/jobs/abc", headers=headers).status_code == 401
+    assert client.get("/info", headers=headers).status_code == 401
     assert client.get("/healthz").status_code == 200
+    assert client.get("/").status_code == 200
     assert job_count(db_path) == 0
 
 
@@ -149,8 +167,241 @@ def test_non_ascii_key_matches_its_utf8_bytes(make_client: MakeClient) -> None:
         assert asyncio.run(status(wrong)) == 401, wrong
 
 
+# --- auth off (QUIP_QISKIT_AUTH=off) --------------------------------------
+
+
+@pytest.mark.parametrize("value", [None, "", "on", "OFF", "false", "0", "key"])
+def test_auth_stays_on_unless_exactly_off(value: str | None) -> None:
+    env = {} if value is None else {"QUIP_QISKIT_AUTH": value}
+    assert load_config(env).require_key is True
+
+
+def test_load_config_reads_auth_off() -> None:
+    assert load_config({"QUIP_QISKIT_AUTH": "off"}).require_key is False
+    assert load_config({"QUIP_QISKIT_AUTH": " off "}).require_key is False
+
+
+@pytest.mark.parametrize("headers", [{}, AUTH, {"X-API-Key": "wrong"}], ids=["none", "right", "wrong"])
+@pytest.mark.parametrize("api_key", [KEY, None], ids=["key-set", "key-unset"])
+def test_auth_off_answers_with_or_without_a_key(
+    make_client: MakeClient, headers: dict, api_key: str | None
+) -> None:
+    client = make_client(require_key=False, api_key=api_key)
+    response = client.post("/jobs", json=job(), headers=headers)
+    assert response.status_code == 202, response.text
+    job_id = response.json()["id"]
+    assert client.get(f"/jobs/{job_id}", headers=headers).status_code == 200
+    info = client.get("/info", headers=headers)
+    assert info.status_code == 200
+    assert info.json()["auth"] == "none"
+
+
+def test_auth_off_job_runs_to_done(make_client: MakeClient) -> None:
+    client = make_client(require_key=False)
+    response = client.post("/jobs", json=job())
+    assert response.status_code == 202
+    assert wait_settled(client, response.json()["id"])["state"] == "done"
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.2", "::1", "[::1]", "localhost"])
+def test_auth_off_is_allowed_on_loopback(host: str) -> None:
+    assert load_config({"QUIP_QISKIT_AUTH": "off", "QUIP_QISKIT_HOST": host}).require_key is False
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.10", "example.com", "10.0.0.1"])
+def test_auth_off_is_refused_off_loopback(host: str) -> None:
+    with pytest.raises(ValueError, match="QUIP_QISKIT_AUTH=off needs a loopback"):
+        load_config({"QUIP_QISKIT_AUTH": "off", "QUIP_QISKIT_HOST": host})
+    with pytest.raises(ValueError, match="QUIP_QISKIT_AUTH=off needs a loopback"):
+        ServiceConfig(require_key=False, host=host)
+
+
+def test_service_refuses_to_start_off_loopback_with_one_line() -> None:
+    env = {**os.environ, "QUIP_QISKIT_AUTH": "off", "QUIP_QISKIT_HOST": "0.0.0.0", "QUIP_QISKIT_PORT": "1"}
+    run = subprocess.run(
+        [sys.executable, "-c", "from quip_solver_qiskit.service.app import main; main()"],
+        check=False, env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert run.returncode == 1
+    assert run.stderr.strip().splitlines() == [
+        "quip-qiskit-service: QUIP_QISKIT_AUTH=off needs a loopback QUIP_QISKIT_HOST such as 127.0.0.1, got '0.0.0.0'"
+    ]
+
+
 def test_load_config_treats_an_empty_key_as_unset() -> None:
     assert load_config({"QUIP_QISKIT_API_KEY": ""}).api_key is None
+
+
+# --- the page, its files and /info --------------------------------------
+
+
+@pytest.mark.parametrize("api_key", [KEY, None], ids=["key-set", "key-unset"])
+def test_page_needs_no_key(make_client: MakeClient, api_key: str | None) -> None:
+    response = make_client(api_key=api_key).get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "no-store"
+    assert response.text == PAGE
+
+
+@pytest.mark.parametrize("path", ["/", "/static/index.html", "/static/fonts/none.woff2"])
+def test_without_a_page_dir_there_is_no_page(make_client: MakeClient, path: str) -> None:
+    client = make_client(page_dir=None)
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers=AUTH).status_code == 404
+
+
+def test_load_config_reads_the_page_dir() -> None:
+    assert load_config({}).page_dir is None
+    assert load_config({"QUIP_QISKIT_PAGE_DIR": ""}).page_dir is None
+    assert load_config({"QUIP_QISKIT_PAGE_DIR": "page"}).page_dir == "page"
+
+
+def test_missing_static_file_is_not_found_without_a_key(make_client: MakeClient) -> None:
+    response = make_client().get("/static/fonts/none.woff2")
+    assert response.status_code == 404
+    assert response.headers["cache-control"] == "no-store"
+
+
+def test_static_serves_files_under_its_directory(make_client: MakeClient) -> None:
+    response = make_client().get("/static/index.html")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "no-store"
+
+
+def raw_get(client: TestClient, raw_path: str, headers: dict) -> tuple[int, str]:
+    """GET ``raw_path`` exactly as written: HTTP clients drop ``..`` segments
+    before sending, so call the running app over ASGI instead."""
+    status: list[int] = []
+    body = bytearray()
+
+    async def receive() -> dict:
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message: dict) -> None:
+        if message["type"] == "http.response.start":
+            status.append(message["status"])
+        elif message["type"] == "http.response.body":
+            body.extend(message.get("body", b""))
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0"},
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "http",
+        "path": unquote(raw_path),
+        "raw_path": raw_path.encode("ascii"),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(name.lower().encode(), value.encode()) for name, value in headers.items()],
+        "client": ("testclient", 50000),
+        "server": ("testserver", 80),
+    }
+    asyncio.run(client.app(scope, receive, send))  # type: ignore[arg-type]
+    return status[0], body.decode("utf-8", "replace")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/static/../jobs/{id}",
+        "/static/%2e%2e/jobs/{id}",
+        "/static/%2E%2E/%2E%2E/quip_solver_qiskit/service/app.py",
+        "/static/..%2fapp.py",
+        "/static/%2fetc%2fpasswd",
+    ],
+)
+@pytest.mark.parametrize("headers", [{}, AUTH], ids=["no-key", "key"])
+def test_static_paths_never_escape_the_directory(make_client: MakeClient, path: str, headers: dict) -> None:
+    client = make_client()
+    job_id = submit(client, job())
+    status, text = raw_get(client, path.format(id=job_id), headers)
+    assert status != 200
+    assert job_id not in text
+    assert "import" not in text
+    assert "root:" not in text
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-API-Key": "wrong"}], ids=["none", "wrong"])
+def test_info_refuses_a_missing_or_wrong_key(make_client: MakeClient, headers: dict) -> None:
+    response = make_client().get("/info", headers=headers)
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+
+
+@pytest.mark.parametrize(
+    ("env_backend", "expected"),
+    [("ibm_torino", "ibm_torino"), ("", "fake_torino"), (None, "fake_torino")],
+    ids=["set", "empty", "unset"],
+)
+def test_info_reports_the_standard_the_default_backend_and_limits(
+    make_client: MakeClient, monkeypatch: pytest.MonkeyPatch, env_backend: str | None, expected: str
+) -> None:
+    if env_backend is None:
+        monkeypatch.delenv("QUIP_QISKIT_BACKEND", raising=False)
+    else:
+        monkeypatch.setenv("QUIP_QISKIT_BACKEND", env_backend)
+    response = make_client().get("/info", headers=AUTH)
+    assert response.status_code == 200
+    body = response.json()
+    backends = body.pop("backends")
+    assert backends == sorted(set(backends))
+    assert expected in backends
+    assert body == {
+        "standard": "circuit-v0",
+        "auth": "key",
+        "default_backend": expected,
+        "limits": {
+            "max_program_bytes": 65536,
+            "max_shots": 100000,
+            "max_clbits": 256,
+            "max_fake_qubits": 16,
+            "max_operations": 10000,
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "env_backend", ["ibm_torino", "fake_kyiv", "fake_not_a_device", None], ids=["real", "fake", "unknown-fake", "unset"]
+)
+def test_info_backends_are_the_fakes_plus_the_default(
+    make_client: MakeClient, monkeypatch: pytest.MonkeyPatch, env_backend: str | None
+) -> None:
+    if env_backend is None:
+        monkeypatch.delenv("QUIP_QISKIT_BACKEND", raising=False)
+    else:
+        monkeypatch.setenv("QUIP_QISKIT_BACKEND", env_backend)
+    body = make_client().get("/info", headers=AUTH).json()
+    backends = body["backends"]
+    assert backends == sorted(backends)
+    assert body["default_backend"] in backends
+    assert set(backends) == {*service_config.FAKE_BACKENDS, body["default_backend"]}
+    real = [name for name in backends if not name.startswith("fake_")]
+    assert real == (["ibm_torino"] if env_backend == "ibm_torino" else [])
+
+
+def test_service_fake_backends_match_the_provider() -> None:
+    from qiskit_ibm_runtime.fake_provider import FakeProviderForBackendV2
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        offered = sorted(str(backend.name) for backend in FakeProviderForBackendV2().backends())
+    assert list(service_config.FAKE_BACKENDS) == offered
+
+
+def test_service_default_backend_matches_the_solver() -> None:
+    assert service_config.DEFAULT_BACKEND == solver.DEFAULT_BACKEND
+    assert service_config.BACKEND_VAR == solver.BACKEND_VAR
+    for env in ({}, {"QUIP_QISKIT_BACKEND": ""}, {"QUIP_QISKIT_BACKEND": "fake_kyiv"}):
+        assert service_config.default_backend(env) == solver.configured_backend(env)
+
+
+def test_service_app_does_not_import_qiskit() -> None:
+    code = "import sys, quip_solver_qiskit.service.app; print('qiskit' in sys.modules)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert out.stdout.strip() == "False"
 
 
 # --- submit -------------------------------------------------------------
