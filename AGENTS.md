@@ -11,7 +11,7 @@ quip-solver-qiskit --capabilities                # the solver's capabilities as 
 quip-qiskit-service                              # the HTTP service on 127.0.0.1:8000
 ```
 
-The service refuses every request but `GET /healthz` until `QUIP_QISKIT_API_KEY` is set; clients send the same value in `X-API-Key`. `.env.example` lists every variable and its default.
+The service refuses every request but `GET /healthz` until `QUIP_QISKIT_API_KEY` is set; clients send the same value in `X-API-Key`. `QUIP_QISKIT_AUTH=off` drops the key on every route, and the service refuses to start with it unless it binds a loopback address. `.env.example` lists every variable and its default.
 
 ## Tests never contact IBM
 

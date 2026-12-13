@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -96,6 +97,11 @@ class ServiceConfig:
 
     ``api_key`` None means no key is configured: every route but
     ``/healthz`` refuses.
+
+    ``require_key`` False (``QUIP_QISKIT_AUTH=off``) turns the key check off:
+    every route answers without ``X-API-Key``, and a key sent anyway is
+    ignored. It is refused unless ``host`` is a loopback address, so a
+    keyless service is never reachable from another machine.
     """
 
     api_key: str | None = None
@@ -103,6 +109,23 @@ class ServiceConfig:
     port: int = DEFAULT_PORT
     db_path: str = DEFAULT_DB
     job_timeout_s: float = DEFAULT_JOB_TIMEOUT_S
+    require_key: bool = True
+
+    def __post_init__(self) -> None:
+        if not self.require_key and not is_loopback(self.host):
+            raise ValueError(
+                f"QUIP_QISKIT_AUTH=off needs a loopback QUIP_QISKIT_HOST such as 127.0.0.1, got {self.host!r}"
+            )
+
+
+def is_loopback(host: str) -> bool:
+    """True for localhost and loopback addresses (127.0.0.0/8, ::1)."""
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
 
 
 def _port(value: str) -> int:
@@ -136,6 +159,8 @@ def load_config(env: Mapping[str, str] = os.environ) -> ServiceConfig:
     port = get("QUIP_QISKIT_PORT")
     db_path = get("QUIP_QISKIT_DB")
     timeout = get("QUIP_QISKIT_JOB_TIMEOUT_S")
+    # Only the exact value "off" turns the key off; anything else keeps it.
+    auth = get("QUIP_QISKIT_AUTH")
     return ServiceConfig(
         # The key is compared byte for byte, so it is not stripped.
         api_key=env.get("QUIP_QISKIT_API_KEY") or None,
@@ -143,6 +168,7 @@ def load_config(env: Mapping[str, str] = os.environ) -> ServiceConfig:
         port=_port(port) if port else DEFAULT_PORT,
         db_path=db_path or DEFAULT_DB,
         job_timeout_s=_timeout(timeout) if timeout else DEFAULT_JOB_TIMEOUT_S,
+        require_key=auth != "off",
     )
 
 

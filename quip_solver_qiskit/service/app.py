@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import secrets
+import sys
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 
@@ -96,7 +97,9 @@ def create_app(config: ServiceConfig | None = None, solver_cmd: Sequence[str] | 
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        if cfg.api_key is None:
+        if not cfg.require_key:
+            log.warning("QUIP_QISKIT_AUTH=off: requests need no key; listening on loopback %s only", cfg.host)
+        elif cfg.api_key is None:
             log.warning("QUIP_QISKIT_API_KEY is not set: every request but /healthz is refused")
         store = Store(cfg.db_path)
         stale = store.fail_stale()
@@ -122,7 +125,7 @@ def create_app(config: ServiceConfig | None = None, solver_cmd: Sequence[str] | 
     # Runs before routing and before any body is read.
     @app.middleware("http")
     async def require_key(request: Request, call_next):
-        if request.url.path != "/healthz" and not _authorized(cfg.api_key, request.headers.get(API_KEY_HEADER)):
+        if cfg.require_key and request.url.path != "/healthz" and not _authorized(cfg.api_key, request.headers.get(API_KEY_HEADER)):
             return _error(401, UNAUTHORIZED, f"missing or wrong {API_KEY_HEADER} header")
         return await call_next(request)
 
@@ -135,7 +138,7 @@ def create_app(config: ServiceConfig | None = None, solver_cmd: Sequence[str] | 
         default = default_backend(child_env(env))
         return {
             "standard": STANDARD_VERSION,
-            "auth": "key",
+            "auth": "key" if cfg.require_key else "none",
             "default_backend": default,
             "backends": backends(default),
             "limits": {
@@ -183,7 +186,11 @@ def main() -> None:
     import uvicorn
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    config = load_config()
+    try:
+        config = load_config()
+    except ValueError as exc:
+        # One line, no traceback: a setting is wrong, not the code.
+        sys.exit(f"quip-qiskit-service: {exc}")
     uvicorn.run(create_app(config), host=config.host, port=config.port, workers=1)
 
 

@@ -53,7 +53,7 @@ On refusal it prints nothing on stdout, writes an error object such as `{"code":
 
 ## Running the service and the demo
 
-The service refuses every request but `GET /healthz` until `QUIP_QISKIT_API_KEY` is set; clients send the same value in the `X-API-Key` header.
+The service refuses every request but `GET /healthz` until `QUIP_QISKIT_API_KEY` is set; clients send the same value in the `X-API-Key` header. The one exception is `QUIP_QISKIT_AUTH=off`, for a local demo: every route then answers without a key (a key sent anyway is ignored), and the service refuses to start unless `QUIP_QISKIT_HOST` is a loopback address.
 
 ```sh
 QUIP_QISKIT_API_KEY=<any secret> quip-qiskit-service
@@ -64,7 +64,7 @@ It listens on `127.0.0.1:8000` and keeps jobs in `quip-qiskit.db` in the working
 | Route | Does |
 |---|---|
 | `GET /healthz` | `{"status": "ok"}`; needs no key. |
-| `GET /info` | The job standard's version, `auth` (`"key"`), the default backend, the backends a job may name (every `fake_*` one, plus the default when it is a real machine) and the limits a job must fit. |
+| `GET /info` | The job standard's version, `auth` (`"key"`, or `"none"` with `QUIP_QISKIT_AUTH=off`), the default backend, the backends a job may name (every `fake_*` one, plus the default when it is a real machine) and the limits a job must fit. |
 | `POST /jobs` | Submits a job (`format`, `program`, `shots`, optional `backend`). Answers 202 with `{"id", "state": "queued"}`, or 400 with a `malformed` error. |
 | `GET /jobs/{id}` | The job's `state` (`queued`, `running`, `done`, `failed`), its request fields, and its `result` or `error`. |
 
@@ -77,11 +77,12 @@ QUIP_QISKIT_API_KEY=<same secret> python scripts/demo.py --circuit ghz --qubits 
 
 Options: `--circuit bell|ghz`, `--qubits` (GHZ width, default 3), `--shots` (default 1,000), `--backend` (default: the service's switch), `--url` (default `http://127.0.0.1:8000`). A failed job prints its error object and exits 1.
 
-Service settings, all optional except the key; `.env.example` lists them:
+Service settings, all optional except the key (unless `QUIP_QISKIT_AUTH=off`); `.env.example` lists them:
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `QUIP_QISKIT_API_KEY` | none | Shared key for `X-API-Key`. |
+| `QUIP_QISKIT_AUTH` | key required | `off` drops the key on every route; refused unless `QUIP_QISKIT_HOST` is a loopback address. Any other value keeps the key. |
 | `QUIP_QISKIT_HOST` | `127.0.0.1` | Bind address. |
 | `QUIP_QISKIT_PORT` | `8000` | Port. |
 | `QUIP_QISKIT_DB` | `quip-qiskit.db` | SQLite file. |

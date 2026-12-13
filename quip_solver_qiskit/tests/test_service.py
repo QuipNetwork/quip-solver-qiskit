@@ -154,6 +154,67 @@ def test_non_ascii_key_matches_its_utf8_bytes(make_client: MakeClient) -> None:
         assert asyncio.run(status(wrong)) == 401, wrong
 
 
+# --- auth off (QUIP_QISKIT_AUTH=off) --------------------------------------
+
+
+@pytest.mark.parametrize("value", [None, "", "on", "OFF", "false", "0", "key"])
+def test_auth_stays_on_unless_exactly_off(value: str | None) -> None:
+    env = {} if value is None else {"QUIP_QISKIT_AUTH": value}
+    assert load_config(env).require_key is True
+
+
+def test_load_config_reads_auth_off() -> None:
+    assert load_config({"QUIP_QISKIT_AUTH": "off"}).require_key is False
+    assert load_config({"QUIP_QISKIT_AUTH": " off "}).require_key is False
+
+
+@pytest.mark.parametrize("headers", [{}, AUTH, {"X-API-Key": "wrong"}], ids=["none", "right", "wrong"])
+@pytest.mark.parametrize("api_key", [KEY, None], ids=["key-set", "key-unset"])
+def test_auth_off_answers_with_or_without_a_key(
+    make_client: MakeClient, headers: dict, api_key: str | None
+) -> None:
+    client = make_client(require_key=False, api_key=api_key)
+    response = client.post("/jobs", json=job(), headers=headers)
+    assert response.status_code == 202, response.text
+    job_id = response.json()["id"]
+    assert client.get(f"/jobs/{job_id}", headers=headers).status_code == 200
+    info = client.get("/info", headers=headers)
+    assert info.status_code == 200
+    assert info.json()["auth"] == "none"
+
+
+def test_auth_off_job_runs_to_done(make_client: MakeClient) -> None:
+    client = make_client(require_key=False)
+    response = client.post("/jobs", json=job())
+    assert response.status_code == 202
+    assert wait_settled(client, response.json()["id"])["state"] == "done"
+
+
+@pytest.mark.parametrize("host", ["127.0.0.1", "127.0.0.2", "::1", "[::1]", "localhost"])
+def test_auth_off_is_allowed_on_loopback(host: str) -> None:
+    assert load_config({"QUIP_QISKIT_AUTH": "off", "QUIP_QISKIT_HOST": host}).require_key is False
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "192.168.1.10", "example.com", "10.0.0.1"])
+def test_auth_off_is_refused_off_loopback(host: str) -> None:
+    with pytest.raises(ValueError, match="QUIP_QISKIT_AUTH=off needs a loopback"):
+        load_config({"QUIP_QISKIT_AUTH": "off", "QUIP_QISKIT_HOST": host})
+    with pytest.raises(ValueError, match="QUIP_QISKIT_AUTH=off needs a loopback"):
+        ServiceConfig(require_key=False, host=host)
+
+
+def test_service_refuses_to_start_off_loopback_with_one_line() -> None:
+    env = {**os.environ, "QUIP_QISKIT_AUTH": "off", "QUIP_QISKIT_HOST": "0.0.0.0", "QUIP_QISKIT_PORT": "1"}
+    run = subprocess.run(
+        [sys.executable, "-c", "from quip_solver_qiskit.service.app import main; main()"],
+        check=False, env=env, capture_output=True, text=True, timeout=60,
+    )
+    assert run.returncode == 1
+    assert run.stderr.strip().splitlines() == [
+        "quip-qiskit-service: QUIP_QISKIT_AUTH=off needs a loopback QUIP_QISKIT_HOST such as 127.0.0.1, got '0.0.0.0'"
+    ]
+
+
 def test_load_config_treats_an_empty_key_as_unset() -> None:
     assert load_config({"QUIP_QISKIT_API_KEY": ""}).api_key is None
 
