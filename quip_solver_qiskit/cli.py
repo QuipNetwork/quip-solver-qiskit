@@ -91,6 +91,16 @@ def _configure_logging() -> None:
     package.propagate = False
 
 
+def _redact_runtime_output() -> None:
+    # Before any mode that may open an IBM account. A broken install is
+    # left for the mode's own import to report as an error line.
+    try:
+        from quip_solver_qiskit.providers.ibm import redact_runtime_output
+    except Exception:  # noqa: BLE001
+        return
+    redact_runtime_output(os.environ)
+
+
 def _refuse(err: SolveError) -> int:
     sys.stderr.flush()
     print(json.dumps(err.to_json()), file=sys.stderr, flush=True)
@@ -187,6 +197,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_CONFIG_INVALID
+    _redact_runtime_output()
     if args.check:
         return run_check()
     if args.backends:

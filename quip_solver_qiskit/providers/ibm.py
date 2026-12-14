@@ -12,6 +12,7 @@ import time
 import warnings
 from collections.abc import Mapping
 from typing import Any
+from urllib.parse import quote
 
 from qiskit.circuit import QuantumCircuit
 from qiskit.providers import BackendV2
@@ -25,7 +26,7 @@ from qiskit_ibm_runtime import (
 from qiskit_ibm_runtime.fake_provider import FakeProviderForBackendV2
 
 from quip_solver_qiskit.counts import to_counts
-from quip_solver_qiskit.providers import Execution, redact
+from quip_solver_qiskit.providers import Execution, RedactingFilter, redact
 from quip_solver_qiskit.standard import ErrorCode, SolveError
 
 CHANNEL = "ibm_quantum_platform"
@@ -54,6 +55,51 @@ def is_fake(name: str) -> bool:
 
 def _is_real(backend: BackendV2) -> bool:
     return backend.name is not None and not is_fake(backend.name)
+
+
+RUNTIME_LOGGER = "qiskit_ibm_runtime"
+
+
+def runtime_secrets(env: Mapping[str, str]) -> list[str]:
+    """The token, the instance CRN and the CRN as IBM quotes it in URLs."""
+    token = env.get(TOKEN_VAR) or None
+    instance = env.get(INSTANCE_VAR) or None
+    secrets = [token, instance, quote(instance, safe="") if instance else None]
+    return [secret for secret in secrets if secret]
+
+
+def redact_runtime_output(env: Mapping[str, str]) -> None:
+    """Keep the credentials in ``env`` out of the runtime library's own output.
+
+    The library logs through handlers of its own on the ``qiskit_ibm_runtime``
+    logger (``Invalid instance <CRN>``), and warns through ``warnings`` with
+    the CRN quoted in a URL. A filter on that logger and each of its handlers
+    covers the records of its child loggers too; a wrapper around
+    ``warnings.showwarning`` covers the warnings. Calling it again replaces
+    the earlier install.
+    """
+    secrets = runtime_secrets(env)
+    runtime = logging.getLogger(RUNTIME_LOGGER)
+    redacting = RedactingFilter(secrets)
+    for target in (runtime, *runtime.handlers):
+        for old in [f for f in target.filters if isinstance(f, RedactingFilter)]:
+            target.removeFilter(old)
+        target.addFilter(redacting)
+
+    shown = getattr(warnings.showwarning, "_unredacted", warnings.showwarning)
+
+    def showwarning(
+        message: Warning | str,
+        category: type[Warning],
+        filename: str,
+        lineno: int,
+        file: Any = None,
+        line: str | None = None,
+    ) -> None:
+        shown(redact(str(message), secrets), category, filename, lineno, file, line)
+
+    showwarning._unredacted = shown  # type: ignore[attr-defined]
+    warnings.showwarning = showwarning
 
 
 def _number(value: object) -> int | float | None:
