@@ -9,7 +9,8 @@ from typing import Self
 
 import pytest
 from qiskit.providers.exceptions import QiskitBackendNotFoundError
-from qiskit_ibm_runtime import RuntimeJobMaxTimeoutError
+from qiskit_ibm_runtime import Batch, RuntimeJobMaxTimeoutError, SamplerV2
+from qiskit_ibm_runtime.fake_provider import FakeTorino
 
 from quip_solver_qiskit import solver
 from quip_solver_qiskit.providers import ibm
@@ -439,27 +440,43 @@ def test_fake_backend_ignores_limit(monkeypatch: pytest.MonkeyPatch, no_network:
     assert seen[0]["options"] is None
 
 
-BAD_LIMITS = ["0", "-1", "1.5", " 5", "5s", "abc", "\u0663"]
+BAD_LIMITS = ["0", "-1", "1.5", " 5", "5s", "abc", "\u0663", "1234567890", "9" * 5000]
 
 
-@pytest.mark.parametrize("value", BAD_LIMITS)
-def test_bad_limit_is_malformed_on_fake(value: str, no_network: None, no_run: None) -> None:
-    err = refused(v3(BELL), {"QUIP_QISKIT_MAX_QPU_SECONDS": value}, ErrorCode.MALFORMED)
-    assert "QUIP_QISKIT_MAX_QPU_SECONDS" in err.message
+@pytest.mark.parametrize("value", ["0", "abc", "9" * 5000], ids=["zero", "word", "huge"])
+def test_fake_backend_ignores_bad_limit(value: str, no_network: None) -> None:
+    result = solve(v3(BELL), {"QUIP_QISKIT_MAX_QPU_SECONDS": value})
+    assert sum(result.counts.values()) == 100
 
 
-@pytest.mark.parametrize("value", BAD_LIMITS)
-def test_bad_limit_is_malformed_before_any_network_call(value: str, no_network: None, no_run: None) -> None:
+@pytest.mark.parametrize("value", BAD_LIMITS, ids=range(len(BAD_LIMITS)))
+def test_bad_limit_fails_hardware_job_as_unavailable(hardware: Hardware, value: str) -> None:
     env = {**CREDS, "QUIP_QISKIT_MAX_QPU_SECONDS": value}
-    err = refused(v3(BELL, backend="ibm_fez"), env, ErrorCode.MALFORMED)
+    err = refused(v3(BELL, backend="ibm_fez"), env, ErrorCode.BACKEND_UNAVAILABLE)
+    assert "QUIP_QISKIT_MAX_QPU_SECONDS" in err.message
+    if len(value) > 32:
+        assert value[:33] not in err.message
     assert TOKEN not in err.message
+    assert hardware.sampler_kwargs == []
+
+
+def test_largest_limit_is_accepted(hardware: Hardware) -> None:
+    solve(v3(BELL, backend="ibm_fez"), {**CREDS, "QUIP_QISKIT_MAX_QPU_SECONDS": "999999999"})
+    assert hardware.sampler_kwargs[0]["options"] == {"max_execution_time": 999_999_999}
+
+
+def test_runtime_sampler_accepts_the_limit_option() -> None:
+    # The real SamplerV2, so a rename of the option in a later runtime fails here.
+    with Batch(backend=FakeTorino()) as batch:
+        sampler = SamplerV2(mode=batch, options=ibm.sampler_options(30))
+    assert sampler.options.max_execution_time == 30
 
 
 def test_job_over_limit_is_provider_failed(hardware: Hardware) -> None:
     hardware.failure = RuntimeJobMaxTimeoutError(f"Job {JOB_ID} exceeded max execution time for {TOKEN}")
     err = refused(v3(BELL, backend="ibm_fez"), {**CREDS, **LIMIT}, ErrorCode.PROVIDER_FAILED)
-    assert "exceeded the limit of 30" in err.message
-    assert "QUIP_QISKIT_MAX_QPU_SECONDS" in err.message
+    assert "exceeded its QPU time limit" in err.message
+    assert "30 seconds requested" in err.message
     assert JOB_ID in err.message
     assert TOKEN not in err.message
 
@@ -471,18 +488,12 @@ def test_max_timeout_without_limit_is_a_plain_failure(hardware: Hardware) -> Non
     assert "timed out" in err.message
 
 
-def test_refused_limit_is_unavailable_with_ibm_reason(hardware: Hardware) -> None:
+@pytest.mark.parametrize("env", [{}, LIMIT], ids=["no-limit", "limit"])
+def test_submission_failure_is_provider_failed(hardware: Hardware, env: dict[str, str]) -> None:
     hardware.refusal = ValueError(f"max_execution_time must be at least 300 ({INSTANCE})")
-    err = refused(v3(BELL, backend="ibm_fez"), {**CREDS, **LIMIT}, ErrorCode.BACKEND_UNAVAILABLE)
-    assert "limit of 30" in err.message
+    err = refused(v3(BELL, backend="ibm_fez"), {**CREDS, **env}, ErrorCode.PROVIDER_FAILED)
     assert "at least 300" in err.message
     assert INSTANCE not in err.message
-
-
-def test_submission_failure_without_limit_stays_provider_failed(hardware: Hardware) -> None:
-    hardware.refusal = RuntimeError("submission dropped")
-    err = refused(v3(BELL, backend="ibm_fez"), CREDS, ErrorCode.PROVIDER_FAILED)
-    assert "submission dropped" in err.message
 
 
 # The instance's machines and usage, for --backends.
@@ -552,6 +563,11 @@ def test_overview_lists_operational_machines_and_usage(account: Account) -> None
         },
     }
     assert INSTANCE not in repr(overview)
+
+
+def test_overview_ignores_bad_limit(account: Account) -> None:
+    env = {**CREDS, "QUIP_QISKIT_MAX_QPU_SECONDS": "0"}
+    assert ibm.IbmProvider(env).overview()["backends"] == ["ibm_fez", "ibm_kingston", "ibm_marrakesh"]
 
 
 def test_overview_leaves_out_fake_machines(account: Account) -> None:

@@ -116,7 +116,7 @@ An error is one JSON object:
 | `unsupported_program` | The program does not parse, uses a refused feature, measures nothing, has a classical bit outside a register or a classical register with a reserved name, or cannot be transpiled for the backend (section 3). | 64 |
 | `too_large` | More qubits than the backend allows (16 on `fake_*`), more than 256 classical bits, or more than 10,000 operations (section 3). | 65 |
 | `backend_unknown` | The named backend does not exist for this provider or instance. | 64 |
-| `backend_unavailable` | A real backend is named but credentials are missing or rejected, or the provider is unreachable. | 69 |
+| `backend_unavailable` | A real backend is named but credentials are missing or rejected, the provider is unreachable, or a solver setting is invalid. | 69 |
 | `provider_failed` | The provider accepted the job, and it then failed or was cancelled on the provider's side. | 70 |
 | `timeout` | The job ran past the service's time limit, and the service killed the solver. | none |
 | `internal` | Anything else, including a solver output that breaks a rule of section 4. | 70 |

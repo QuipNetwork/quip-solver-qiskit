@@ -110,13 +110,14 @@ def test_solve_real_backend_without_credentials() -> None:
     assert "IBM_QUANTUM_TOKEN" in error["message"]
 
 
-def test_solve_bad_qpu_limit_is_malformed() -> None:
+def test_solve_on_fake_ignores_bad_qpu_limit() -> None:
     proc = run("--solve", stdin=json.dumps(bell_request()), env={"QUIP_QISKIT_MAX_QPU_SECONDS": "0"})
-    assert proc.returncode == 64
-    assert proc.stdout == ""
-    error = last_error(proc)
-    assert error["code"] == "malformed"
-    assert "QUIP_QISKIT_MAX_QPU_SECONDS" in error["message"]
+    assert proc.returncode == 0
+    assert CircuitResult.from_json({k: v for k, v in json.loads(proc.stdout).items() if k != "timing"}).shots == 100
+
+
+def test_check_ignores_bad_qpu_limit() -> None:
+    assert run("--check", env={"QUIP_QISKIT_MAX_QPU_SECONDS": "not a number"}).returncode == 0
 
 
 def test_check_default_backend() -> None:
