@@ -77,6 +77,7 @@ The result is one JSON object.
 | `shots` | integer | The shots run, equal to the request's. |
 | `backend` | string | The machine that ran the circuit, for example `ibm_torino` or `fake_torino`. 1 to 64 bytes. |
 | `job_ref` | string | The provider's job id, 1 to 128 bytes. A local uuid on a fake backend. |
+| `qpu_seconds` | integer, optional | The QPU time the provider charged for the job, in whole seconds rounded up, at least 0. Present only for a run on a real machine whose charged time the provider reported; absent, never `null`, on a fake backend, when the figure could not be read, or when the provider had not finalized it within about 10 seconds of the job finishing. |
 
 Bit order is Qiskit's. Each key is one merged bitstring over every classical register. The rightmost character is bit 0 of the first classical register, and the last register is leftmost: registers `a[2]` then `b[1]` give keys of the form `b0 a1 a0`.
 
@@ -115,7 +116,7 @@ An error is one JSON object:
 | `unsupported_program` | The program does not parse, uses a refused feature, measures nothing, has a classical bit outside a register or a classical register with a reserved name, or cannot be transpiled for the backend (section 3). | 64 |
 | `too_large` | More qubits than the backend allows (16 on `fake_*`), more than 256 classical bits, or more than 10,000 operations (section 3). | 65 |
 | `backend_unknown` | The named backend does not exist for this provider or instance. | 64 |
-| `backend_unavailable` | A real backend is named but credentials are missing or rejected, or the provider is unreachable. | 69 |
+| `backend_unavailable` | A real backend is named but credentials are missing or rejected, the provider is unreachable, or a solver setting is invalid. | 69 |
 | `provider_failed` | The provider accepted the job, and it then failed or was cancelled on the provider's side. | 70 |
 | `timeout` | The job ran past the service's time limit, and the service killed the solver. | none |
 | `internal` | Anything else, including a solver output that breaks a rule of section 4. | 70 |
@@ -126,7 +127,7 @@ The exit codes are the solver contract's: 64 ConfigInvalid, 65 Capacity, 69 EnvI
 
 ## 7. The `--solve` circuit form
 
-The binary is `quip-solver-qiskit`, also runnable as `python -m quip_solver_qiskit`. It supports the modes of the solver contract.
+The binary is `quip-solver-qiskit`, also runnable as `python -m quip_solver_qiskit`. It supports the modes of the solver contract, plus `--backends`.
 
 ### `--capabilities`
 
@@ -141,6 +142,14 @@ This mode prints one JSON object and exits 0. It does not open a device.
 ### `--check`
 
 This mode resolves the configured default backend and exits. Exit 0 means it resolved; exit 69 means it did not. A `fake_*` default always resolves.
+
+### `--backends`
+
+This mode is not part of the solver contract. It needs IBM credentials, makes account queries only and spends no hardware time. It prints one JSON object on one line and exits 0: `backends`, the names of the real machines the instance can use that IBM reports operational, sorted; and `usage`, the instance's usage for the current period (`limit_seconds`, `used_seconds`, `remaining_seconds`, `period_start`, `period_end`). A figure IBM does not give is `null`, and `usage` is `null` when IBM does not report it at all. Without credentials, or when the account cannot be opened, it refuses as `--check` does: nothing on stdout, a `backend_unavailable` error object as stderr's last line, exit 69.
+
+```json
+{"backends": ["ibm_fez", "ibm_kingston", "ibm_marrakesh"], "usage": {"limit_seconds": 600, "used_seconds": 2, "remaining_seconds": 598, "period_start": "2026-11-15T09:11:38.256Z", "period_end": "2026-12-13T09:11:38.256Z"}}
+```
 
 ### `--solve`
 

@@ -4,7 +4,7 @@ Qiskit circuit solver for quip.network. It takes one fully bound circuit as Open
 
 It ships two entry points:
 
-- `quip-solver-qiskit`, a solver binary that follows the quip-solver-core binary contract (`--capabilities`, `--check`, `--solve`).
+- `quip-solver-qiskit`, a solver binary that follows the quip-solver-core binary contract (`--capabilities`, `--check`, `--solve`), plus `--backends`, which lists the IBM instance's machines and its usage.
 - `quip-qiskit-service`, a local HTTP job service that runs each job through `quip-solver-qiskit --solve` in a subprocess.
 
 The job format, its bounds and its error codes are in [docs/job-standard.md](docs/job-standard.md). The circuit form of `--solve` is a proposal for quip-solver-core, which has no circuit kind yet.
@@ -50,6 +50,14 @@ On success it prints one line and exits 0:
 ```
 
 On refusal it prints nothing on stdout, writes an error object such as `{"code": "unsupported_program", "message": "..."}` as the last line of stderr, and exits with the code the job standard gives for that error.
+
+`--backends` asks the IBM account which machines it can use and how much of its QPU time it has spent. It needs `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE`, makes account queries only and spends no hardware time. It prints one line and exits 0:
+
+```json
+{"backends": ["ibm_fez", "ibm_kingston", "ibm_marrakesh"], "usage": {"limit_seconds": 600, "used_seconds": 2, "remaining_seconds": 598, "period_start": "2026-11-15T09:11:38.256Z", "period_end": "2026-12-13T09:11:38.256Z"}}
+```
+
+`backends` holds the real machines IBM reports operational, sorted. `usage` covers the current usage period; a figure IBM does not give is `null`, and `usage` is `null` if IBM would not report it at all. Without credentials, or when the account cannot be opened, it refuses as `--check` does: nothing on stdout, a `backend_unavailable` error object as the last line of stderr, exit 69.
 
 ## Running the service and the demo
 
@@ -101,11 +109,13 @@ QUIP_QISKIT_BACKEND=ibm_torino    # a real IBM machine; needs IBM_QUANTUM_TOKEN 
 
 A name starting `fake_` runs locally through Qiskit Runtime's local testing mode. Any other name is a real IBM machine on the `ibm_quantum_platform` channel; without `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE` the solver refuses it with `backend_unavailable`. Credentials come from the environment only and never reach a log, an error message or the database. A job may name another backend in its `backend` field under the same rule.
 
+`QUIP_QISKIT_MAX_QPU_SECONDS` is the operator's limit on one hardware job's QPU time, in whole seconds from 1, at most 9 digits. It applies to jobs on real machines only: the solver submits the job with it as IBM's `max_execution_time`, IBM counts QPU time against it, not wall-clock time, and cancels a job that goes past it, which then fails as `provider_failed`. Unset or empty means no limit. Any other value fails each hardware job as `backend_unavailable` with a message that names the setting. `fake_*` jobs, `--check` and `--backends` ignore the setting, valid or not. It is not part of the job request, so a client cannot set it. The job service in this repository does not pass it to the solver; a service that wants a limit sets it per job in the solver's environment.
+
 ## Running a live IBM job
 
 1. In IBM Quantum Platform (quantum.cloud.ibm.com), create an API key and copy the instance CRN of the plan to bill.
 2. Export them in the shell that will run the solver or service: `export IBM_QUANTUM_TOKEN=<api key>` and `export IBM_QUANTUM_INSTANCE=<crn>`.
-3. See which machines the instance can use: `python -c "from qiskit_ibm_runtime import QiskitRuntimeService as S; import os; print([b.name for b in S(channel='ibm_quantum_platform', token=os.environ['IBM_QUANTUM_TOKEN'], instance=os.environ['IBM_QUANTUM_INSTANCE']).backends()])"`.
+3. See which machines the instance can use, and how much QPU time is left: `quip-solver-qiskit --backends`.
 4. Check access without spending anything: `QUIP_QISKIT_BACKEND=<machine> quip-solver-qiskit --check; echo $?` prints 0.
 5. Run one small job straight through the solver: `printf '%s\n' '{"problem":"circuit","format":"openqasm3","program":"OPENQASM 3.0;\ninclude \"stdgates.inc\";\nqubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\nc = measure q;\n","shots":100}' | QUIP_QISKIT_BACKEND=<machine> quip-solver-qiskit --solve`. It blocks until IBM's queue reaches it, then prints counts.
 6. Or through the service: start it with `QUIP_QISKIT_BACKEND=<machine> QUIP_QISKIT_API_KEY=<any secret> quip-qiskit-service`, then `QUIP_QISKIT_API_KEY=<same> python scripts/demo.py --shots 100`. Raise `QUIP_QISKIT_JOB_TIMEOUT_S` (default 3,600) if IBM's queue is long.

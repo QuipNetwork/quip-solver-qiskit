@@ -205,6 +205,20 @@ def test_result_round_trip_and_sorted_counts() -> None:
     assert CircuitResult.from_json(encoded) == parsed
 
 
+def test_result_qpu_seconds_round_trip() -> None:
+    parsed = CircuitResult.from_json(result(backend="ibm_fez", qpu_seconds=2))
+    assert parsed.qpu_seconds == 2
+    assert parsed.to_json()["qpu_seconds"] == 2
+    assert CircuitResult.from_json(parsed.to_json()) == parsed
+    assert CircuitResult.from_json(result(qpu_seconds=0)).qpu_seconds == 0
+
+
+def test_result_without_qpu_seconds_writes_none() -> None:
+    parsed = CircuitResult.from_json(result())
+    assert parsed.qpu_seconds is None
+    assert "qpu_seconds" not in parsed.to_json()
+
+
 def test_result_accepts_256_bit_keys() -> None:
     parsed = CircuitResult.from_json(result(counts={"0" * 256: 1000}))
     assert parsed.counts == {"0" * 256: 1000}
@@ -235,6 +249,11 @@ MALFORMED_RESULTS = {
     "backend-not-string": result(backend=7),
     "job-ref-not-string": result(job_ref=7),
     "shots-too-many": result(shots=100_001, counts={"0": 100_001}),
+    "qpu-seconds-null": result(qpu_seconds=None),
+    "qpu-seconds-negative": result(qpu_seconds=-1),
+    "qpu-seconds-true": result(qpu_seconds=True),
+    "qpu-seconds-float": result(qpu_seconds=1.5),
+    "qpu-seconds-string": result(qpu_seconds="2"),
 }
 
 

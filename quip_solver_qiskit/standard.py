@@ -227,11 +227,12 @@ class CircuitResult:
     shots: int
     backend: str
     job_ref: str
+    qpu_seconds: int | None = None
 
     @classmethod
     def from_json(cls, obj: object) -> CircuitResult:
         bad = ErrorCode.INTERNAL
-        data = _check_keys(obj, {"counts", "shots", "backend", "job_ref"}, set(), bad, "result")
+        data = _check_keys(obj, {"counts", "shots", "backend", "job_ref"}, {"qpu_seconds"}, bad, "result")
 
         shots = data["shots"]
         if not _is_int(shots) or shots < 1 or shots > MAX_SHOTS:
@@ -271,12 +272,22 @@ class CircuitResult:
         if size < 1 or size > MAX_JOB_REF_BYTES:
             raise SolveError(bad, f"result job_ref must be 1 to {MAX_JOB_REF_BYTES} bytes")
 
-        return cls(counts=dict(counts), shots=shots, backend=backend, job_ref=job_ref)
+        # Present only for a real machine's run; absent, never null, otherwise.
+        qpu_seconds = None
+        if "qpu_seconds" in data:
+            qpu_seconds = data["qpu_seconds"]
+            if not _is_int(qpu_seconds) or qpu_seconds < 0:
+                raise SolveError(bad, "result qpu_seconds must be an integer of at least 0")
+
+        return cls(counts=dict(counts), shots=shots, backend=backend, job_ref=job_ref, qpu_seconds=qpu_seconds)
 
     def to_json(self) -> dict:
-        return {
+        out: dict = {
             "counts": {key: self.counts[key] for key in sorted(self.counts)},
             "shots": self.shots,
             "backend": self.backend,
             "job_ref": self.job_ref,
         }
+        if self.qpu_seconds is not None:
+            out["qpu_seconds"] = self.qpu_seconds
+        return out
