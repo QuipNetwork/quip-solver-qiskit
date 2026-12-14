@@ -77,6 +77,7 @@ The result is one JSON object.
 | `shots` | integer | The shots run, equal to the request's. |
 | `backend` | string | The machine that ran the circuit, for example `ibm_torino` or `fake_torino`. 1 to 64 bytes. |
 | `job_ref` | string | The provider's job id, 1 to 128 bytes. A local uuid on a fake backend. |
+| `qpu_seconds` | integer, optional | The QPU time the provider charged for the job, in whole seconds rounded up, at least 0. Present only for a run on a real machine whose charged time the provider reported; absent, never `null`, on a fake backend or when the figure could not be read. |
 
 Bit order is Qiskit's. Each key is one merged bitstring over every classical register. The rightmost character is bit 0 of the first classical register, and the last register is leftmost: registers `a[2]` then `b[1]` give keys of the form `b0 a1 a0`.
 

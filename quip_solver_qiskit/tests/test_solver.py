@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
+from dataclasses import dataclass, field
+from typing import Self
 
 import pytest
 from qiskit.providers.exceptions import QiskitBackendNotFoundError
@@ -74,6 +77,8 @@ def test_bell_on_fake_torino(bell_params: CircuitParams, no_network: None) -> No
     assert correlated >= 0.8 * 200, result.counts
     assert result.backend == "fake_torino"
     assert result.job_ref
+    assert result.qpu_seconds is None
+    assert "qpu_seconds" not in result.to_json()
     CircuitResult.from_json(result.to_json())
 
 
@@ -218,3 +223,145 @@ def test_request_without_backend_uses_configured(no_network: None, no_run: None)
         ErrorCode.BACKEND_UNKNOWN,
     )
     assert "fake_nowhere" in err.message
+
+
+# A real machine, stubbed: the account, the backend, the batch, the sampler
+# and its job. Nothing reaches IBM.
+
+BELL = "qubit[2] q;\nbit[2] c;\nh q[0];\ncx q[0], q[1];\nc = measure q;\n"
+JOB_ID = "d1hwjob0000000000000"
+
+
+class PubResult:
+    def join_data(self) -> PubResult:
+        return self
+
+    def get_counts(self) -> dict[str, int]:
+        return {"00": 52, "11": 48}
+
+
+@dataclass
+class Hardware:
+    """What the stubbed hardware job does, and what the sampler was given."""
+
+    metrics: object = field(default_factory=lambda: {"usage": {"qpu_charge_time_seconds": 2}})
+    failure: BaseException | None = None
+    sampler_kwargs: list[dict] = field(default_factory=list)
+
+
+class HardwareJob:
+    def __init__(self, hw: Hardware) -> None:
+        self._hw = hw
+
+    def result(self) -> list[PubResult]:
+        if self._hw.failure is not None:
+            raise self._hw.failure
+        return [PubResult()]
+
+    def job_id(self) -> str:
+        return JOB_ID
+
+    def metrics(self) -> object:
+        if isinstance(self._hw.metrics, BaseException):
+            raise self._hw.metrics
+        return self._hw.metrics
+
+
+@pytest.fixture
+def hardware(monkeypatch: pytest.MonkeyPatch) -> Hardware:
+    hw = Hardware()
+
+    class Backend:
+        name = "ibm_fez"
+        num_qubits = 156
+
+    class Service:
+        def __init__(self, **kwargs: object) -> None:
+            assert kwargs == {"channel": "ibm_quantum_platform", "token": TOKEN, "instance": INSTANCE}
+
+        def backend(self, name: str) -> Backend:
+            return Backend()
+
+    class Batch:
+        def __init__(self, **kwargs: object) -> None:
+            pass
+
+        def __enter__(self) -> Self:
+            return self
+
+        def __exit__(self, *args: object) -> None:
+            return None
+
+    class Sampler:
+        def __init__(self, **kwargs: object) -> None:
+            hw.sampler_kwargs.append(kwargs)
+
+        def run(self, *args: object, **kwargs: object) -> HardwareJob:
+            return HardwareJob(hw)
+
+    monkeypatch.setattr(ibm, "QiskitRuntimeService", Service)
+    monkeypatch.setattr(ibm, "Batch", Batch)
+    monkeypatch.setattr(ibm, "SamplerV2", Sampler)
+    # The stub backend has no target: run the circuit as written.
+    monkeypatch.setattr(solver.transpile, "to_isa", lambda circuit, backend: circuit)
+    return hw
+
+
+def test_hardware_job_reports_qpu_seconds(hardware: Hardware) -> None:
+    result = solve(v3(BELL, backend="ibm_fez"), CREDS)
+    assert result.counts == {"00": 52, "11": 48}
+    assert result.backend == "ibm_fez"
+    assert result.job_ref == JOB_ID
+    assert result.qpu_seconds == 2
+    assert result.to_json()["qpu_seconds"] == 2
+
+
+@pytest.mark.parametrize(
+    ("usage", "expected"),
+    [
+        ({"qpu_charge_time_seconds": 0}, 0),
+        ({"qpu_charge_time_seconds": 1.2}, 2),
+        ({"quantum_seconds": 3}, 3),
+        ({"qpu_charge_time_seconds": 4, "quantum_seconds": 9}, 4),
+        ({"qpu_charge_time_seconds": None, "quantum_seconds": 5}, 5),
+    ],
+)
+def test_qpu_seconds_keys_and_rounding(hardware: Hardware, usage: dict, expected: int) -> None:
+    hardware.metrics = {"usage": usage}
+    assert solve(v3(BELL, backend="ibm_fez"), CREDS).qpu_seconds == expected
+
+
+@pytest.mark.parametrize(
+    "metrics",
+    [
+        {},
+        {"usage": None},
+        {"usage": {}},
+        {"usage": {"qpu_charge_time_seconds": "2"}},
+        {"usage": {"qpu_charge_time_seconds": True}},
+        {"usage": {"qpu_charge_time_seconds": -1}},
+        {"usage": {"qpu_charge_time_seconds": float("nan")}},
+        [],
+    ],
+    ids=["no-usage", "usage-null", "usage-empty", "string", "bool", "negative", "nan", "not-a-dict"],
+)
+def test_unreadable_usage_leaves_qpu_seconds_out(hardware: Hardware, metrics: object) -> None:
+    hardware.metrics = metrics
+    result = solve(v3(BELL, backend="ibm_fez"), CREDS)
+    assert result.counts == {"00": 52, "11": 48}
+    assert result.qpu_seconds is None
+    assert "qpu_seconds" not in result.to_json()
+
+
+def test_failed_usage_read_keeps_counts_and_hides_credentials(
+    hardware: Hardware, caplog: pytest.LogCaptureFixture
+) -> None:
+    hardware.metrics = ConnectionError(f"metadata fetch for {TOKEN} on {INSTANCE} dropped")
+    with caplog.at_level(logging.INFO, logger="quip_solver_qiskit"):
+        result = solve(v3(BELL, backend="ibm_fez"), CREDS)
+    assert result.counts == {"00": 52, "11": 48}
+    assert result.qpu_seconds is None
+    lines = [r.getMessage() for r in caplog.records if "qpu_seconds" in r.getMessage()]
+    assert len(lines) == 1
+    assert TOKEN not in lines[0]
+    assert INSTANCE not in lines[0]

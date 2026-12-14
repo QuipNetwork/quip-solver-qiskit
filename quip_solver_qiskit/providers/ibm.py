@@ -6,8 +6,11 @@ never reach a log or an error message.
 
 from __future__ import annotations
 
+import logging
+import math
 import warnings
 from collections.abc import Mapping
+from typing import Any
 
 from qiskit.circuit import QuantumCircuit
 from qiskit.providers import BackendV2
@@ -23,10 +26,18 @@ CHANNEL = "ibm_quantum_platform"
 TOKEN_VAR = "IBM_QUANTUM_TOKEN"
 INSTANCE_VAR = "IBM_QUANTUM_INSTANCE"
 FAKE_PREFIX = "fake_"
+# Where a finished job's metrics carry its charged time, in order of preference.
+USAGE_KEYS = ("qpu_charge_time_seconds", "quantum_seconds")
+
+log = logging.getLogger(__name__)
 
 
 def is_fake(name: str) -> bool:
     return name.startswith(FAKE_PREFIX)
+
+
+def _is_real(backend: BackendV2) -> bool:
+    return backend.name is not None and not is_fake(backend.name)
 
 
 class IbmProvider:
@@ -88,7 +99,9 @@ class IbmProvider:
             with Batch(backend=backend) as batch:
                 job = SamplerV2(mode=batch).run([isa], shots=shots)
                 result = job.result()
-            return Execution(to_counts(result[0]), str(job.job_id()))
+            counts = to_counts(result[0])
+            qpu_seconds = self._qpu_seconds(job) if _is_real(backend) else None
+            return Execution(counts, str(job.job_id()), qpu_seconds)
         # A failed or cancelled job raises from result(); any failure here is
         # the provider's.
         except Exception as exc:  # noqa: BLE001
@@ -96,3 +109,24 @@ class IbmProvider:
                 ErrorCode.PROVIDER_FAILED,
                 f"the job on {backend.name} failed ({self._detail(exc)})",
             ) from None
+
+    def _qpu_seconds(self, job: Any) -> int | None:
+        """IBM's charged time for a finished job, rounded up; None if unreadable.
+
+        One extra request after the counts are in. A failure here never fails
+        the job: the counts matter more than the figure.
+        """
+        try:
+            metrics = job.metrics()
+        except Exception as exc:  # noqa: BLE001
+            log.info("no qpu_seconds: could not read the job's usage (%s)", self._detail(exc))
+            return None
+        usage = metrics.get("usage") if isinstance(metrics, dict) else None
+        if not isinstance(usage, dict):
+            log.info("no qpu_seconds: the job's metrics have no usage")
+            return None
+        value = next((usage[key] for key in USAGE_KEYS if usage.get(key) is not None), None)
+        if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value) or value < 0:
+            log.info("no qpu_seconds: the job's usage has no charged time")
+            return None
+        return math.ceil(value)

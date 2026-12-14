@@ -10,10 +10,12 @@ from qiskit.providers import BackendV2
 
 
 class Execution(NamedTuple):
-    """The outcome of one run: merged-register counts and the provider's job id."""
+    """The outcome of one run: merged-register counts, the provider's job id
+    and, on a real machine, the provider's charged QPU time in whole seconds."""
 
     counts: dict[str, int]
     job_ref: str
+    qpu_seconds: int | None = None
 
 
 class Provider(Protocol):

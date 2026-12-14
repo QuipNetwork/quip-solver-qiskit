@@ -69,6 +69,7 @@ def _solve(params: CircuitParams, env: Mapping[str, str]) -> CircuitResult:
         shots=params.shots,
         backend=backend.name or name,
         job_ref=execution.job_ref,
+        qpu_seconds=execution.qpu_seconds,
     )
     # Hold the result to the standard before it leaves the solver.
     return CircuitResult.from_json(result.to_json())
