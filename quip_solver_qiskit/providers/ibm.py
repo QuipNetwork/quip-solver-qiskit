@@ -218,8 +218,13 @@ class IbmProvider:
             return None
         period = raw.get("usage_period")
         period = period if isinstance(period, dict) else {}
+        # As the runtime does when it computes the remaining seconds, a plan
+        # with no limit may report its allocation instead.
+        limit = raw.get("usage_limit_seconds")
+        if limit is None:
+            limit = raw.get("usage_allocation_seconds")
         return {
-            "limit_seconds": _number(raw.get("usage_limit_seconds")),
+            "limit_seconds": _number(limit),
             "used_seconds": _number(raw.get("usage_consumed_seconds")),
             "remaining_seconds": _number(raw.get("usage_remaining_seconds")),
             "period_start": _text(period.get("start_time")),

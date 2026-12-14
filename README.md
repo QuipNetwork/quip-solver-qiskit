@@ -51,7 +51,7 @@ On success it prints one line and exits 0:
 
 On refusal it prints nothing on stdout, writes an error object such as `{"code": "unsupported_program", "message": "..."}` as the last line of stderr, and exits with the code the job standard gives for that error.
 
-`--backends` asks the IBM account which machines it can use and how much of its QPU time it has spent. It needs `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE`, makes two account queries and spends no QPU time. It prints one line and exits 0:
+`--backends` asks the IBM account which machines it can use and how much of its QPU time it has spent. It needs `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE`, makes account queries only and spends no hardware time. It prints one line and exits 0:
 
 ```json
 {"backends": ["ibm_fez", "ibm_kingston", "ibm_marrakesh"], "usage": {"limit_seconds": 600, "used_seconds": 2, "remaining_seconds": 598, "period_start": "2026-11-15T09:11:38.256Z", "period_end": "2026-12-13T09:11:38.256Z"}}

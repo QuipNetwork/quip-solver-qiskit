@@ -586,6 +586,22 @@ def test_overview_missing_usage_keys_are_null(account: Account) -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("usage", "expected"),
+    [
+        ({"usage_allocation_seconds": 900}, 900),
+        ({"usage_limit_seconds": 600, "usage_allocation_seconds": 900}, 600),
+        ({"usage_limit_seconds": None, "usage_allocation_seconds": 900}, 900),
+    ],
+    ids=["allocation-only", "limit-wins", "limit-null"],
+)
+def test_overview_limit_falls_back_to_allocation(account: Account, usage: dict, expected: int) -> None:
+    account.usage = usage
+    usage_out = ibm.IbmProvider(CREDS).overview()["usage"]
+    assert usage_out is not None
+    assert usage_out["limit_seconds"] == expected
+
+
 def test_overview_failed_usage_is_null(account: Account, caplog: pytest.LogCaptureFixture) -> None:
     account.usage = ConnectionError(f"usage for {INSTANCE} with {TOKEN} dropped")
     with caplog.at_level(logging.INFO, logger="quip_solver_qiskit"):
