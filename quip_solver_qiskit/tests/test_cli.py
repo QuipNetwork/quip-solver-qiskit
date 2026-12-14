@@ -14,7 +14,14 @@ from quip_solver_qiskit import cli
 from quip_solver_qiskit.standard import CircuitResult, Format
 from quip_solver_qiskit.tests.conftest import bell_program
 
-SCRUBBED = ("QUIP_QISKIT_BACKEND", "IBM_QUANTUM_TOKEN", "IBM_QUANTUM_INSTANCE", "QISKIT_IBM_TOKEN", "QISKIT_IBM_INSTANCE")
+SCRUBBED = (
+    "QUIP_QISKIT_BACKEND",
+    "QUIP_QISKIT_MAX_QPU_SECONDS",
+    "IBM_QUANTUM_TOKEN",
+    "IBM_QUANTUM_INSTANCE",
+    "QISKIT_IBM_TOKEN",
+    "QISKIT_IBM_INSTANCE",
+)
 
 
 def run(*args: str, stdin: str = "", env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
@@ -100,6 +107,15 @@ def test_solve_real_backend_without_credentials() -> None:
     error = last_error(proc)
     assert error["code"] == "backend_unavailable"
     assert "IBM_QUANTUM_TOKEN" in error["message"]
+
+
+def test_solve_bad_qpu_limit_is_malformed() -> None:
+    proc = run("--solve", stdin=json.dumps(bell_request()), env={"QUIP_QISKIT_MAX_QPU_SECONDS": "0"})
+    assert proc.returncode == 64
+    assert proc.stdout == ""
+    error = last_error(proc)
+    assert error["code"] == "malformed"
+    assert "QUIP_QISKIT_MAX_QPU_SECONDS" in error["message"]
 
 
 def test_check_default_backend() -> None:

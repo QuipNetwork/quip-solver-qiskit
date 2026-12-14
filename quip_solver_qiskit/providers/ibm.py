@@ -1,7 +1,7 @@
 """The IBM provider: real IBM Quantum machines, and ``fake_*`` backends run locally.
 
-Credentials come only from the ``env`` mapping the provider is given. They
-never reach a log or an error message.
+Credentials and the operator's QPU limit come only from the ``env`` mapping
+the provider is given. Credentials never reach a log or an error message.
 """
 
 from __future__ import annotations
@@ -15,7 +15,12 @@ from typing import Any
 from qiskit.circuit import QuantumCircuit
 from qiskit.providers import BackendV2
 from qiskit.providers.exceptions import QiskitBackendNotFoundError
-from qiskit_ibm_runtime import Batch, QiskitRuntimeService, SamplerV2
+from qiskit_ibm_runtime import (
+    Batch,
+    QiskitRuntimeService,
+    RuntimeJobMaxTimeoutError,
+    SamplerV2,
+)
 from qiskit_ibm_runtime.fake_provider import FakeProviderForBackendV2
 
 from quip_solver_qiskit.counts import to_counts
@@ -25,6 +30,7 @@ from quip_solver_qiskit.standard import ErrorCode, SolveError
 CHANNEL = "ibm_quantum_platform"
 TOKEN_VAR = "IBM_QUANTUM_TOKEN"
 INSTANCE_VAR = "IBM_QUANTUM_INSTANCE"
+MAX_QPU_SECONDS_VAR = "QUIP_QISKIT_MAX_QPU_SECONDS"
 FAKE_PREFIX = "fake_"
 # Where a finished job's metrics carry its charged time, in order of preference.
 USAGE_KEYS = ("qpu_charge_time_seconds", "quantum_seconds")
@@ -40,12 +46,29 @@ def _is_real(backend: BackendV2) -> bool:
     return backend.name is not None and not is_fake(backend.name)
 
 
+def max_qpu_seconds(env: Mapping[str, str]) -> int | None:
+    """The operator's per-job QPU limit in seconds, or None when unset or empty.
+
+    ``SolveError(MALFORMED)`` unless it is a whole number of at least 1.
+    """
+    raw = env.get(MAX_QPU_SECONDS_VAR)
+    if not raw:
+        return None
+    value = int(raw) if raw.isascii() and raw.isdigit() else 0
+    if value < 1:
+        raise SolveError(ErrorCode.MALFORMED, f"{MAX_QPU_SECONDS_VAR} must be a whole number of seconds, at least 1")
+    return value
+
+
 class IbmProvider:
     """``Provider`` for IBM Quantum through ``qiskit-ibm-runtime``."""
 
     def __init__(self, env: Mapping[str, str]) -> None:
         self._token = env.get(TOKEN_VAR) or None
         self._instance = env.get(INSTANCE_VAR) or None
+        # Checked here, before any network call and whatever the backend, so
+        # a bad setting is found on a simulated run too.
+        self._max_qpu_seconds = max_qpu_seconds(env)
 
     def _detail(self, exc: BaseException) -> str:
         text = str(exc).strip()
@@ -95,20 +118,58 @@ class IbmProvider:
                 raise SolveError(ErrorCode.BACKEND_UNKNOWN, f"no fake backend named {name}") from None
 
     def execute(self, backend: BackendV2, isa: QuantumCircuit, shots: int) -> Execution:
+        real = _is_real(backend)
+        # IBM counts QPU time against max_execution_time and cancels a job
+        # that exceeds it. Fake backends do not apply the limit.
+        limit = self._max_qpu_seconds if real else None
+        options = {"max_execution_time": limit} if limit is not None else None
+        job = None
         try:
             with Batch(backend=backend) as batch:
-                job = SamplerV2(mode=batch).run([isa], shots=shots)
+                try:
+                    job = SamplerV2(mode=batch, options=options).run([isa], shots=shots)
+                except Exception as exc:
+                    if limit is None:
+                        raise
+                    # IBM states no minimum for the limit: report a refused
+                    # submission with IBM's reason rather than guess one.
+                    raise SolveError(
+                        ErrorCode.BACKEND_UNAVAILABLE,
+                        f"{backend.name} did not accept the job with a limit of {limit} QPU seconds "
+                        f"({self._detail(exc)})",
+                    ) from None
                 result = job.result()
             counts = to_counts(result[0])
-            qpu_seconds = self._qpu_seconds(job) if _is_real(backend) else None
+            qpu_seconds = self._qpu_seconds(job) if real else None
             return Execution(counts, str(job.job_id()), qpu_seconds)
+        except SolveError:
+            raise
+        except RuntimeJobMaxTimeoutError as exc:
+            if limit is None:
+                raise self._failed(backend, exc) from None
+            job_id = self._job_id(job)
+            ref = f" (IBM job {job_id})" if job_id else ""
+            raise SolveError(
+                ErrorCode.PROVIDER_FAILED,
+                f"the job on {backend.name} exceeded the limit of {limit} QPU seconds "
+                f"set by {MAX_QPU_SECONDS_VAR}{ref}",
+            ) from None
         # A failed or cancelled job raises from result(); any failure here is
         # the provider's.
         except Exception as exc:  # noqa: BLE001
-            raise SolveError(
-                ErrorCode.PROVIDER_FAILED,
-                f"the job on {backend.name} failed ({self._detail(exc)})",
-            ) from None
+            raise self._failed(backend, exc) from None
+
+    def _failed(self, backend: BackendV2, exc: BaseException) -> SolveError:
+        return SolveError(ErrorCode.PROVIDER_FAILED, f"the job on {backend.name} failed ({self._detail(exc)})")
+
+    @staticmethod
+    def _job_id(job: Any) -> str | None:
+        if job is None:
+            return None
+        try:
+            return str(job.job_id()) or None
+        except Exception:  # noqa: BLE001
+            return None
 
     def _qpu_seconds(self, job: Any) -> int | None:
         """IBM's charged time for a finished job, rounded up; None if unreadable.

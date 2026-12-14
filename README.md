@@ -101,6 +101,8 @@ QUIP_QISKIT_BACKEND=ibm_torino    # a real IBM machine; needs IBM_QUANTUM_TOKEN 
 
 A name starting `fake_` runs locally through Qiskit Runtime's local testing mode. Any other name is a real IBM machine on the `ibm_quantum_platform` channel; without `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE` the solver refuses it with `backend_unavailable`. Credentials come from the environment only and never reach a log, an error message or the database. A job may name another backend in its `backend` field under the same rule.
 
+`QUIP_QISKIT_MAX_QPU_SECONDS` is the operator's limit on one job's QPU time, in whole seconds of at least 1. On a real machine the solver submits the job with it as IBM's `max_execution_time`: IBM counts QPU time against it, not wall-clock time, and cancels a job that goes past it, which then fails as `provider_failed`. If IBM does not accept the value at submission, the job fails as `backend_unavailable` with IBM's reason. Unset or empty means no limit. Fake backends do not apply it, but any other value refuses every job as `malformed`, so a bad setting shows up on a simulated run too. It is not part of the job request: a client cannot set it.
+
 ## Running a live IBM job
 
 1. In IBM Quantum Platform (quantum.cloud.ibm.com), create an API key and copy the instance CRN of the plan to bill.

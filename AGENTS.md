@@ -21,6 +21,8 @@ No test or check reaches IBM, and no test sets a real `IBM_QUANTUM_TOKEN`; two s
 
 `QUIP_QISKIT_BACKEND` names the machine for every job that does not name its own `backend`. The default is `fake_torino`. A name starting `fake_` runs locally with no credentials (it needs `qiskit-aer`). Any other name, such as `ibm_torino`, is a real IBM machine and needs `IBM_QUANTUM_TOKEN` and `IBM_QUANTUM_INSTANCE`; without them the solver refuses with `backend_unavailable`. Credentials come from the environment only and never reach a log, an error message or the database.
 
+`QUIP_QISKIT_MAX_QPU_SECONDS`, when set, is the most QPU seconds one job on a real machine may use: the solver passes it to IBM as `max_execution_time`, and IBM cancels a job that exceeds it (`provider_failed`). Fake backends ignore it, but a value that is not a whole number of at least 1 refuses every job as `malformed`. A real-machine result carries `qpu_seconds`, IBM's charged time for the job.
+
 ## Relation to quip-solver-core
 
 The `--solve` circuit form (`"problem": "circuit"`), the counts output and the error codes in `docs/job-standard.md` are a proposal for solver-core's SPEC.md, written in its style so it can be adopted there. solver-core has no circuit kind yet, so `--capabilities` reports `exec` and `external` as stand-ins and session mode (`--quip-coordinator`) exits 64.
