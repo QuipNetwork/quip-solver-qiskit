@@ -11,7 +11,8 @@ import sys
 import pytest
 
 from quip_solver_qiskit import cli
-from quip_solver_qiskit.standard import CircuitResult, Format
+from quip_solver_qiskit.providers import ibm
+from quip_solver_qiskit.standard import CircuitResult, ErrorCode, Format, SolveError
 from quip_solver_qiskit.tests.conftest import bell_program
 
 SCRUBBED = (
@@ -126,6 +127,46 @@ def test_check_real_backend_without_credentials() -> None:
     proc = run("--check", env={"QUIP_QISKIT_BACKEND": "ibm_torino"})
     assert proc.returncode == 69
     assert last_error(proc)["code"] == "backend_unavailable"
+
+
+def test_backends_without_credentials() -> None:
+    proc = run("--backends")
+    assert proc.returncode == 69
+    assert proc.stdout == ""
+    error = last_error(proc)
+    assert error["code"] == "backend_unavailable"
+    assert "IBM_QUANTUM_TOKEN" in error["message"]
+
+
+def test_backends_prints_one_line(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    overview = {"backends": ["ibm_fez"], "usage": None}
+
+    def stub(self: object) -> dict:
+        print("library chatter")
+        return overview
+
+    monkeypatch.setattr(ibm.IbmProvider, "overview", stub)
+    assert cli.main(["--backends"]) == 0
+    out, err = capsys.readouterr()
+    assert out.splitlines() == [json.dumps(overview)]
+    assert "library chatter" in err
+
+
+def test_backends_refusal_is_an_error_line(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def refused(self: object) -> dict:
+        raise SolveError(ErrorCode.BACKEND_UNAVAILABLE, "could not open the IBM Quantum account (RuntimeError)")
+
+    monkeypatch.setattr(ibm.IbmProvider, "overview", refused)
+    assert cli.main(["--backends"]) == 69
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert json.loads(err.strip().splitlines()[-1])["code"] == "backend_unavailable"
+
+
+def test_backends_and_check_together_exit_64() -> None:
+    assert run("--backends", "--check").returncode == 64
 
 
 def test_quip_coordinator_exits_64() -> None:

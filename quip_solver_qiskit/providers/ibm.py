@@ -46,6 +46,16 @@ def _is_real(backend: BackendV2) -> bool:
     return backend.name is not None and not is_fake(backend.name)
 
 
+def _number(value: object) -> int | float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) else None
+
+
 def max_qpu_seconds(env: Mapping[str, str]) -> int | None:
     """The operator's per-job QPU limit in seconds, or None when unset or empty.
 
@@ -79,18 +89,7 @@ class IbmProvider:
     def backend(self, name: str) -> BackendV2:
         if is_fake(name):
             return self._fake_backend(name)
-        if not self._token or not self._instance:
-            raise SolveError(
-                ErrorCode.BACKEND_UNAVAILABLE,
-                f"{name} is a real IBM backend and needs {TOKEN_VAR} and {INSTANCE_VAR} set",
-            )
-        try:
-            service = QiskitRuntimeService(channel=CHANNEL, token=self._token, instance=self._instance)
-        except Exception as exc:  # noqa: BLE001
-            raise SolveError(
-                ErrorCode.BACKEND_UNAVAILABLE,
-                f"could not open the IBM Quantum account ({self._detail(exc)})",
-            ) from None
+        service = self._open_account(f"{name} is a real IBM backend and needs")
         try:
             backend = service.backend(name)
             # num_qubits reads the target, which fetches the backend's
@@ -105,6 +104,60 @@ class IbmProvider:
                 ErrorCode.BACKEND_UNAVAILABLE,
                 f"could not fetch {name} from IBM Quantum ({self._detail(exc)})",
             ) from None
+
+    def _open_account(self, needs: str) -> QiskitRuntimeService:
+        """The IBM account; ``SolveError(BACKEND_UNAVAILABLE)`` when the
+        credentials are missing (the message starts with ``needs``) or IBM
+        refuses them."""
+        if not self._token or not self._instance:
+            raise SolveError(ErrorCode.BACKEND_UNAVAILABLE, f"{needs} {TOKEN_VAR} and {INSTANCE_VAR} set")
+        try:
+            return QiskitRuntimeService(channel=CHANNEL, token=self._token, instance=self._instance)
+        except Exception as exc:  # noqa: BLE001
+            raise SolveError(
+                ErrorCode.BACKEND_UNAVAILABLE,
+                f"could not open the IBM Quantum account ({self._detail(exc)})",
+            ) from None
+
+    def overview(self) -> dict:
+        """The instance's operational machines, sorted, and its usage for the
+        current period, or ``None`` for the usage if IBM would not give it.
+
+        Two account queries; no hardware time. ``SolveError(BACKEND_UNAVAILABLE)``
+        when the account cannot be opened or its machines cannot be listed.
+        """
+        service = self._open_account("listing IBM machines needs")
+        try:
+            listed = service.backends(operational=True)
+            names = sorted({b.name for b in listed if b.name and not is_fake(b.name)})
+        except Exception as exc:  # noqa: BLE001
+            raise SolveError(
+                ErrorCode.BACKEND_UNAVAILABLE,
+                f"could not list the IBM Quantum machines ({self._detail(exc)})",
+            ) from None
+        return {"backends": names, "usage": self._usage(service)}
+
+    def _usage(self, service: QiskitRuntimeService) -> dict | None:
+        # instance_id is the instance CRN, a secret here: only the named keys
+        # are copied out. A key IBM leaves out is None; a paid plan may have
+        # no limit.
+        try:
+            raw = service.usage()
+        except Exception as exc:  # noqa: BLE001
+            log.info("no usage: could not read the instance's usage (%s)", self._detail(exc))
+            return None
+        if not isinstance(raw, dict):
+            log.info("no usage: IBM's answer is not an object")
+            return None
+        period = raw.get("usage_period")
+        period = period if isinstance(period, dict) else {}
+        return {
+            "limit_seconds": _number(raw.get("usage_limit_seconds")),
+            "used_seconds": _number(raw.get("usage_consumed_seconds")),
+            "remaining_seconds": _number(raw.get("usage_remaining_seconds")),
+            "period_start": _text(period.get("start_time")),
+            "period_end": _text(period.get("end_time")),
+        }
 
     def _fake_backend(self, name: str) -> BackendV2:
         # Some fakes warn on construction that their error values are not

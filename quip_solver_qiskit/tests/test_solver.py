@@ -446,3 +446,132 @@ def test_submission_failure_without_limit_stays_provider_failed(hardware: Hardwa
     hardware.refusal = RuntimeError("submission dropped")
     err = refused(v3(BELL, backend="ibm_fez"), CREDS, ErrorCode.PROVIDER_FAILED)
     assert "submission dropped" in err.message
+
+
+# The instance's machines and usage, for --backends.
+
+USAGE = {
+    "instance_id": INSTANCE,
+    "plan_id": "plan-not-real",
+    "usage_consumed_seconds": 2,
+    "usage_consumed_ru": 0.033334,
+    "usage_period": {"start_time": "2026-11-15T09:11:38.256Z", "end_time": "2026-12-13T09:11:38.256Z"},
+    "usage_limit_seconds": 600,
+    "usage_limit_ru": 10,
+    "usage_limit_reached": False,
+    "usage_remaining_seconds": 598,
+    "usage_remaining_ru": 9.966666,
+}
+
+
+@dataclass
+class Account:
+    """What the stubbed account answers, and the filters it was asked with."""
+
+    names: list[str] = field(default_factory=lambda: ["ibm_marrakesh", "ibm_fez", "ibm_kingston"])
+    usage: object = field(default_factory=lambda: dict(USAGE))
+    listing_failure: BaseException | None = None
+    filters: list[dict] = field(default_factory=list)
+
+
+@pytest.fixture
+def account(monkeypatch: pytest.MonkeyPatch) -> Account:
+    acct = Account()
+
+    class Listed:
+        def __init__(self, name: str) -> None:
+            self.name = name
+
+    class Service:
+        def __init__(self, **kwargs: object) -> None:
+            assert kwargs == {"channel": "ibm_quantum_platform", "token": TOKEN, "instance": INSTANCE}
+
+        def backends(self, **kwargs: object) -> list[Listed]:
+            acct.filters.append(kwargs)
+            if acct.listing_failure is not None:
+                raise acct.listing_failure
+            return [Listed(name) for name in acct.names]
+
+        def usage(self) -> object:
+            if isinstance(acct.usage, BaseException):
+                raise acct.usage
+            return acct.usage
+
+    monkeypatch.setattr(ibm, "QiskitRuntimeService", Service)
+    return acct
+
+
+def test_overview_lists_operational_machines_and_usage(account: Account) -> None:
+    overview = ibm.IbmProvider(CREDS).overview()
+    assert account.filters == [{"operational": True}]
+    assert overview == {
+        "backends": ["ibm_fez", "ibm_kingston", "ibm_marrakesh"],
+        "usage": {
+            "limit_seconds": 600,
+            "used_seconds": 2,
+            "remaining_seconds": 598,
+            "period_start": "2026-11-15T09:11:38.256Z",
+            "period_end": "2026-12-13T09:11:38.256Z",
+        },
+    }
+    assert INSTANCE not in repr(overview)
+
+
+def test_overview_leaves_out_fake_machines(account: Account) -> None:
+    account.names = ["ibm_fez", "fake_torino", "ibm_fez"]
+    assert ibm.IbmProvider(CREDS).overview()["backends"] == ["ibm_fez"]
+
+
+def test_overview_missing_usage_keys_are_null(account: Account) -> None:
+    account.usage = {"usage_consumed_seconds": 7, "usage_period": None, "usage_limit_seconds": "lots"}
+    assert ibm.IbmProvider(CREDS).overview()["usage"] == {
+        "limit_seconds": None,
+        "used_seconds": 7,
+        "remaining_seconds": None,
+        "period_start": None,
+        "period_end": None,
+    }
+
+
+def test_overview_failed_usage_is_null(account: Account, caplog: pytest.LogCaptureFixture) -> None:
+    account.usage = ConnectionError(f"usage for {INSTANCE} with {TOKEN} dropped")
+    with caplog.at_level(logging.INFO, logger="quip_solver_qiskit"):
+        overview = ibm.IbmProvider(CREDS).overview()
+    assert overview["backends"] == ["ibm_fez", "ibm_kingston", "ibm_marrakesh"]
+    assert overview["usage"] is None
+    assert TOKEN not in caplog.text
+    assert INSTANCE not in caplog.text
+
+
+def test_overview_usage_not_an_object_is_null(account: Account) -> None:
+    account.usage = ["not", "an", "object"]
+    assert ibm.IbmProvider(CREDS).overview()["usage"] is None
+
+
+def test_overview_listing_failure_is_unavailable(account: Account) -> None:
+    account.listing_failure = ConnectionError(f"listing for {TOKEN} dropped")
+    with pytest.raises(SolveError) as info:
+        ibm.IbmProvider(CREDS).overview()
+    assert info.value.code == ErrorCode.BACKEND_UNAVAILABLE
+    assert TOKEN not in info.value.message
+
+
+@pytest.mark.parametrize("env", [{}, {"IBM_QUANTUM_TOKEN": TOKEN}], ids=["none", "token-only"])
+def test_overview_without_credentials_is_unavailable(env: dict[str, str], no_network: None) -> None:
+    with pytest.raises(SolveError) as info:
+        ibm.IbmProvider(env).overview()
+    assert info.value.code == ErrorCode.BACKEND_UNAVAILABLE
+    assert "IBM_QUANTUM_TOKEN" in info.value.message
+    assert TOKEN not in info.value.message
+
+
+def test_overview_rejected_account_hides_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    def rejected(*args: object, **kwargs: object) -> None:
+        raise RuntimeError(f"401: token {TOKEN} for {INSTANCE} is not valid")
+
+    monkeypatch.setattr(ibm, "QiskitRuntimeService", rejected)
+    with pytest.raises(SolveError) as info:
+        ibm.IbmProvider(CREDS).overview()
+    assert info.value.code == ErrorCode.BACKEND_UNAVAILABLE
+    assert TOKEN not in info.value.message
+    assert INSTANCE not in info.value.message

@@ -1,6 +1,6 @@
 # quip-solver-qiskit
 
-A Qiskit circuit solver for quip.network. It takes one fully bound circuit as OpenQASM 2 or 3 text, transpiles it for an IBM backend and returns measurement counts. The same code runs on real IBM Quantum machines and on Qiskit's `fake_*` backends, which simulate a real device's noise locally. It ships two entry points: the `quip-solver-qiskit` binary, which follows the quip-solver-core binary contract (`--capabilities`, `--check`, `--solve`), and `quip-qiskit-service`, a local HTTP job service that runs each job through `quip-solver-qiskit --solve` in a subprocess. The job standard is `docs/job-standard.md`; its Python surface is `quip_solver_qiskit/standard.py`.
+A Qiskit circuit solver for quip.network. It takes one fully bound circuit as OpenQASM 2 or 3 text, transpiles it for an IBM backend and returns measurement counts. The same code runs on real IBM Quantum machines and on Qiskit's `fake_*` backends, which simulate a real device's noise locally. It ships two entry points: the `quip-solver-qiskit` binary, which follows the quip-solver-core binary contract (`--capabilities`, `--check`, `--solve`) and adds `--backends`, and `quip-qiskit-service`, a local HTTP job service that runs each job through `quip-solver-qiskit --solve` in a subprocess. The job standard is `docs/job-standard.md`; its Python surface is `quip_solver_qiskit/standard.py`.
 
 ## Commands
 
@@ -8,6 +8,7 @@ A Qiskit circuit solver for quip.network. It takes one fully bound circuit as Op
 uv venv -p 3.12 && uv pip install -e ".[dev]"   # set up .venv
 make check                                       # ruff, pyright, pytest, all through .venv/bin/
 quip-solver-qiskit --capabilities                # the solver's capabilities as JSON
+quip-solver-qiskit --backends                    # the IBM instance's machines and usage as JSON (needs credentials)
 quip-qiskit-service                              # the HTTP service on 127.0.0.1:8000
 ```
 

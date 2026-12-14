@@ -1,10 +1,11 @@
-"""The ``quip-solver-qiskit`` command line: ``--capabilities``, ``--check``, ``--solve``.
+"""The ``quip-solver-qiskit`` command line: ``--capabilities``, ``--check``, ``--solve``, ``--backends``.
 
 It follows the quip-solver-core binary contract. ``--solve`` reads one JSON
 request on stdin, the ``CircuitParams`` keys plus ``"problem": "circuit"``,
 and writes one ``CircuitResult`` line, with ``timing``, on stdout. A refusal
 writes nothing on stdout; its error object is the last line on stderr, and
-the exit code is the error's.
+the exit code is the error's. ``--backends`` writes one line on stdout: the
+IBM instance's operational machines and its usage; it refuses as ``--check``.
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ class _Parser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     parser = _Parser(
         prog="quip-solver-qiskit",
-        # Only the four exact mode flags; no prefix matching such as --sol.
+        # Only the five exact mode flags; no prefix matching such as --sol.
         allow_abbrev=False,
         description="Run one OpenQASM circuit on an IBM Quantum or fake backend and return counts.",
     )
@@ -67,6 +68,11 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--capabilities", action="store_true", help="print the capabilities JSON and exit")
     mode.add_argument("--check", action="store_true", help="resolve the configured backend and exit 0 or 69")
     mode.add_argument("--solve", action="store_true", help="solve one circuit request read from stdin")
+    mode.add_argument(
+        "--backends",
+        action="store_true",
+        help="print the IBM instance's operational machines and its usage as JSON, or exit 69",
+    )
     mode.add_argument(
         "--quip-coordinator",
         metavar="ADDRESS",
@@ -151,6 +157,24 @@ def run_check() -> int:
     return EXIT_CLEAN
 
 
+def run_backends() -> int:
+    # The import is inside the try, so a broken install is an error line too.
+    try:
+        from quip_solver_qiskit.providers.ibm import IbmProvider
+
+        with contextlib.redirect_stdout(sys.stderr):
+            overview = IbmProvider(os.environ).overview()
+    except SolveError as err:
+        _refuse(err)
+        return EXIT_ENV_INCOMPATIBLE
+    except Exception as exc:  # noqa: BLE001
+        _refuse(SolveError(ErrorCode.INTERNAL, f"internal error ({type(exc).__name__})"))
+        return EXIT_ENV_INCOMPATIBLE
+    sys.stdout.write(json.dumps(overview) + "\n")
+    sys.stdout.flush()
+    return EXIT_CLEAN
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     _configure_logging()
@@ -165,4 +189,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_CONFIG_INVALID
     if args.check:
         return run_check()
+    if args.backends:
+        return run_backends()
     return run_solve()
