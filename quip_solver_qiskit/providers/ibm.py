@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 import warnings
 from collections.abc import Mapping
 from typing import Any
@@ -34,6 +35,12 @@ MAX_QPU_SECONDS_VAR = "QUIP_QISKIT_MAX_QPU_SECONDS"
 FAKE_PREFIX = "fake_"
 # Where a finished job's metrics carry its charged time, in order of preference.
 USAGE_KEYS = ("qpu_charge_time_seconds", "quantum_seconds")
+# IBM may finish a job before it finalizes the job's usage. Like the runtime's
+# RuntimeJobV2.usage(), a usage status of "pending", or none, is not final:
+# ask again USAGE_TRIES times in all, USAGE_PAUSE_S apart (about 10 s at most).
+USAGE_PENDING = "pending"
+USAGE_TRIES = 6
+USAGE_PAUSE_S = 2.0
 
 log = logging.getLogger(__name__)
 
@@ -225,19 +232,30 @@ class IbmProvider:
             return None
 
     def _qpu_seconds(self, job: Any) -> int | None:
-        """IBM's charged time for a finished job, rounded up; None if unreadable.
+        """IBM's final charged time for a finished job, rounded up; None if
+        unreadable or not final in time.
 
-        One extra request after the counts are in. A failure here never fails
+        Requests made after the counts are in. A failure here never fails
         the job: the counts matter more than the figure.
         """
-        try:
-            metrics = job.metrics()
-        except Exception as exc:  # noqa: BLE001
-            log.info("no qpu_seconds: could not read the job's usage (%s)", self._detail(exc))
-            return None
-        usage = metrics.get("usage") if isinstance(metrics, dict) else None
-        if not isinstance(usage, dict):
-            log.info("no qpu_seconds: the job's metrics have no usage")
+        usage: dict = {}
+        for attempt in range(USAGE_TRIES):
+            if attempt:
+                time.sleep(USAGE_PAUSE_S)
+            try:
+                metrics = job.metrics()
+            except Exception as exc:  # noqa: BLE001
+                log.info("no qpu_seconds: could not read the job's usage (%s)", self._detail(exc))
+                return None
+            found = metrics.get("usage") if isinstance(metrics, dict) else None
+            if not isinstance(found, dict):
+                log.info("no qpu_seconds: the job's metrics have no usage")
+                return None
+            usage = found
+            if usage.get("status", USAGE_PENDING) != USAGE_PENDING:
+                break
+        else:
+            log.info("no qpu_seconds: IBM had not finalized the job's usage after %d tries", USAGE_TRIES)
             return None
         value = next((usage[key] for key in USAGE_KEYS if usage.get(key) is not None), None)
         if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value) or value < 0:

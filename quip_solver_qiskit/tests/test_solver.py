@@ -245,7 +245,10 @@ class PubResult:
 class Hardware:
     """What the stubbed hardware job does, and what the sampler was given."""
 
-    metrics: object = field(default_factory=lambda: {"usage": {"qpu_charge_time_seconds": 2}})
+    metrics: object = field(default_factory=lambda: {"usage": {"status": "complete", "qpu_charge_time_seconds": 2}})
+    # When set, each metrics() call answers the next one; the last repeats.
+    metrics_sequence: list[object] = field(default_factory=list)
+    metrics_calls: int = 0
     failure: BaseException | None = None
     refusal: BaseException | None = None
     sampler_kwargs: list[dict] = field(default_factory=list)
@@ -264,6 +267,10 @@ class HardwareJob:
         return JOB_ID
 
     def metrics(self) -> object:
+        self._hw.metrics_calls += 1
+        if self._hw.metrics_sequence:
+            seq = self._hw.metrics_sequence
+            return seq[min(self._hw.metrics_calls, len(seq)) - 1]
         if isinstance(self._hw.metrics, BaseException):
             raise self._hw.metrics
         return self._hw.metrics
@@ -304,6 +311,7 @@ def hardware(monkeypatch: pytest.MonkeyPatch) -> Hardware:
             return HardwareJob(hw)
 
     monkeypatch.setattr(ibm, "QiskitRuntimeService", Service)
+    monkeypatch.setattr(ibm, "USAGE_PAUSE_S", 0)
     monkeypatch.setattr(ibm, "Batch", Batch)
     monkeypatch.setattr(ibm, "SamplerV2", Sampler)
     # The stub backend has no target: run the circuit as written.
@@ -331,7 +339,7 @@ def test_hardware_job_reports_qpu_seconds(hardware: Hardware) -> None:
     ],
 )
 def test_qpu_seconds_keys_and_rounding(hardware: Hardware, usage: dict, expected: int) -> None:
-    hardware.metrics = {"usage": usage}
+    hardware.metrics = {"usage": {"status": "complete", **usage}}
     assert solve(v3(BELL, backend="ibm_fez"), CREDS).qpu_seconds == expected
 
 
@@ -340,11 +348,11 @@ def test_qpu_seconds_keys_and_rounding(hardware: Hardware, usage: dict, expected
     [
         {},
         {"usage": None},
-        {"usage": {}},
-        {"usage": {"qpu_charge_time_seconds": "2"}},
-        {"usage": {"qpu_charge_time_seconds": True}},
-        {"usage": {"qpu_charge_time_seconds": -1}},
-        {"usage": {"qpu_charge_time_seconds": float("nan")}},
+        {"usage": {"status": "complete"}},
+        {"usage": {"status": "complete", "qpu_charge_time_seconds": "2"}},
+        {"usage": {"status": "complete", "qpu_charge_time_seconds": True}},
+        {"usage": {"status": "complete", "qpu_charge_time_seconds": -1}},
+        {"usage": {"status": "complete", "qpu_charge_time_seconds": float("nan")}},
         [],
     ],
     ids=["no-usage", "usage-null", "usage-empty", "string", "bool", "negative", "nan", "not-a-dict"],
@@ -355,6 +363,35 @@ def test_unreadable_usage_leaves_qpu_seconds_out(hardware: Hardware, metrics: ob
     assert result.counts == {"00": 52, "11": 48}
     assert result.qpu_seconds is None
     assert "qpu_seconds" not in result.to_json()
+
+
+def test_pending_then_complete_usage_gives_the_figure(hardware: Hardware) -> None:
+    pending = {"usage": {"status": "pending", "qpu_charge_time_seconds": 0}}
+    hardware.metrics_sequence = [pending, pending, {"usage": {"status": "complete", "qpu_charge_time_seconds": 3}}]
+    assert solve(v3(BELL, backend="ibm_fez"), CREDS).qpu_seconds == 3
+    assert hardware.metrics_calls == 3
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [{"status": "pending", "qpu_charge_time_seconds": 0}, {"qpu_charge_time_seconds": 2}],
+    ids=["pending", "no-status"],
+)
+def test_usage_never_final_leaves_qpu_seconds_out(
+    hardware: Hardware, usage: dict, caplog: pytest.LogCaptureFixture
+) -> None:
+    hardware.metrics = {"usage": usage}
+    with caplog.at_level(logging.INFO, logger="quip_solver_qiskit"):
+        result = solve(v3(BELL, backend="ibm_fez"), CREDS)
+    assert result.counts == {"00": 52, "11": 48}
+    assert result.qpu_seconds is None
+    assert "qpu_seconds" not in result.to_json()
+    assert hardware.metrics_calls == ibm.USAGE_TRIES
+    assert len([r for r in caplog.records if "qpu_seconds" in r.getMessage()]) == 1
+
+
+def test_usage_wait_is_bounded() -> None:
+    assert (ibm.USAGE_TRIES - 1) * ibm.USAGE_PAUSE_S <= 10
 
 
 def test_failed_usage_read_keeps_counts_and_hides_credentials(
