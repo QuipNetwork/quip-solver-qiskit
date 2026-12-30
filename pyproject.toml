@@ -36,7 +36,7 @@ quip-solver-qiskit = "quip_solver_qiskit.cli:main"
 quip-qiskit-service = "quip_solver_qiskit.service.app:main"
 
 [project.urls]
-Repository = "https://gitlab.com/quip.network/quip-solver-qiskit"
+Repository = "https://github.com/QuipNetwork/quip-solver-qiskit"
 
 [tool.setuptools.packages.find]
 include = ["quip_solver_qiskit*"]
